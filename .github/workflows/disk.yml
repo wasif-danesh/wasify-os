@@ -1,5 +1,6 @@
-# Make the server's qcow2 (the Proxmox template) from the image on GHCR. Run by hand:
-# Actions > disk > Run workflow. The qcow2 is kept as a workflow artifact for 7 days.
+# Make the server's qcow2 (the disk each Proxmox VM starts from) from the image on GHCR. Run by
+# hand: Actions > disk > Run workflow. The qcow2 goes to a public GitHub release, where Proxmox
+# downloads it (infra/proxmox, var image_release), and is kept as a workflow artifact for 7 days.
 name: disk
 
 on:
@@ -8,13 +9,17 @@ on:
       tag:
         description: "Image tag to make the disk from"
         default: latest
+      release:
+        description: "Publish the qcow2 as a GitHub release"
+        type: boolean
+        default: true
 
 jobs:
   server-qcow2:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
-      contents: read
+      contents: write   # the release
       packages: read
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/wasify-os-server:${{ inputs.tag }}
@@ -26,6 +31,7 @@ jobs:
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo podman pull "$IMAGE"
+          echo "DIGEST=$(sudo podman image inspect --format '{{.Digest}}' "$IMAGE")" >> "$GITHUB_ENV"
 
       - name: Make the qcow2
         run: |
@@ -38,10 +44,26 @@ jobs:
             quay.io/centos-bootc/bootc-image-builder:latest \
             --type qcow2 --rootfs xfs "$IMAGE"
           sudo chown -R "$(id -u)" output
-          ls -lh output/qcow2
+          mv output/qcow2/disk.qcow2 output/wasify-os-server.qcow2
+          (cd output && sha256sum wasify-os-server.qcow2 > wasify-os-server.qcow2.sha256)
+          ls -lh output
 
       - uses: actions/upload-artifact@v4
         with:
           name: wasify-os-server-qcow2-${{ inputs.tag }}
-          path: output/qcow2/disk.qcow2
+          path: output/wasify-os-server.qcow2*
           retention-days: 7
+
+      # Tag: server-disk-YYYYMMDD-<run number>. Proxmox reads it from
+      # https://github.com/<owner>/<repo>/releases/download/<tag>/wasify-os-server.qcow2
+      - name: Publish the release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="server-disk-$(date -u +%Y%m%d)-${{ github.run_number }}"
+          gh release create "$tag" output/wasify-os-server.qcow2 output/wasify-os-server.qcow2.sha256 \
+            --target "${{ github.sha }}" \
+            --title "Server disk $tag" \
+            --notes "qcow2 of \`$IMAGE\` (\`$DIGEST\`), made by image-builder. For infra/proxmox: \`image_release = \"$tag\"\`."
+          echo "Release: $tag" >> "$GITHUB_STEP_SUMMARY"

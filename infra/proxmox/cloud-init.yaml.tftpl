@@ -1,0 +1,60 @@
+#cloud-config
+# ${hostname}: first boot of a Wasify OS server VM. Made by infra/proxmox; the k3s units are in the
+# image (features/k3s), switched off until this writes /etc/rancher/k3s/config.yaml.
+hostname: ${hostname}
+preserve_hostname: false
+
+users:
+  - name: wasify
+    gecos: Wasify OS admin
+    groups: [wheel]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+%{ if data_disk ~}
+# The second disk (pve01's hdd store) holds k3s local-path volumes.
+fs_setup:
+  - label: k3s-data
+    filesystem: xfs
+    device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+    overwrite: false
+mounts:
+  - [LABEL=k3s-data, /var/lib/rancher/k3s/storage, xfs, "defaults,nofail", "0", "2"]
+%{ endif ~}
+
+write_files:
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: "0600"
+    content: |
+      token: ${k3s_token}
+      node-ip: ${ip}
+%{ if role == "server" ~}
+%{ if cluster_init ~}
+      cluster-init: true
+%{ else ~}
+      server: https://${first_server}:6443
+%{ endif ~}
+      tls-san:
+%{ for s in server_ips ~}
+        - ${s}
+%{ endfor ~}
+      write-kubeconfig-mode: "0600"
+%{ else ~}
+      server: https://${first_server}:6443
+%{ endif ~}
+%{ if data_disk ~}
+      node-label:
+        - wasify-os/storage=hdd
+%{ endif ~}
+
+runcmd:
+%{ if role == "server" ~}
+  - [systemctl, enable, --now, --no-block, k3s.service]
+%{ else ~}
+  - [systemctl, enable, --now, --no-block, k3s-agent.service]
+%{ endif ~}
+%{ if tailscale_key != "" ~}
+  - [tailscale, up, "--auth-key=${tailscale_key}", "--hostname=${hostname}"]
+%{ endif ~}

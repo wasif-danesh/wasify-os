@@ -82,7 +82,7 @@ images/                     the feature list per image
 features/                   one folder per feature
 branding/                   logo, wordmark, wallpapers, login and boot art
 disk/                       image-builder configs for the disk images
-infra/proxmox/              OpenTofu: the VM template and the 6 VMs
+infra/proxmox/              OpenTofu: the 6 server VMs and their cloud-init
 .github/workflows/          build, lint, push and sign the images
 Justfile                    local commands
 docs/plan.md                the plan
@@ -106,8 +106,9 @@ CI builds both images on every push to `main` and pushes them with the tags `:la
 
 ## Deploying (planned)
 
-**The server VMs**, with an API token for Proxmox and the cluster's secrets in local, ignored
-files:
+**The server VMs**: run the `disk` workflow (it publishes the qcow2 as a GitHub release), then
+OpenTofu, with a Proxmox API token in the environment. The one-time setup is in
+[`infra/proxmox/README.md`](infra/proxmox/README.md).
 
 ```bash
 cd infra/proxmox

@@ -1,0 +1,3 @@
+# Local overrides and secrets; state is ignored by the repo's .gitignore
+*.secret.tfvars
+override.tf

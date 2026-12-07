@@ -110,13 +110,19 @@ Good first exercises after v1: `cockpit` (web admin on the nodes), `node-exporte
 
 - **Provider:** `bpg/proxmox`, with an API token for a Proxmox user made for OpenTofu (made by the
   owner; never committed).
-- **What it declares:**
-  - the server qcow2 (from CI) uploaded to each node's storage as a template;
-  - 6 VMs, one per Proxmox node: 3 `control-plane` and 3 `worker`, each sized to its host (CPU,
-    RAM, disk from `infra/proxmox/nodes.auto.tfvars`, filled from the inventory);
-  - cloud-init for each VM: hostname, user, SSH key, static IP on the LAN, k3s role and token.
-- **Remaking:** `tofu apply` after changing the template or a node's size; `tofu destroy` removes
-  only the VMs it made.
+- **What it declares** (`infra/proxmox/main.tf`, written 2026-12-07):
+  - the server qcow2, published by the `disk` workflow as a GitHub release
+    (`server-disk-YYYYMMDD-N`) and downloaded by each node into `local` (content `import`); no
+    Proxmox template, since there is no shared storage: each VM imports the qcow2 on its node;
+  - the `local` storage (adds `import`, `snippets`) and the `hdd` storage, taken over with
+    `import` blocks;
+  - 6 VMs, one per Proxmox node: 3 k3s servers and 3 agents, sized in `local.vms` from
+    `docs/homelab.md` (VMIDs 120 to 125, IPs 192.168.1.20 to .25);
+  - cloud-init for each VM (a snippet copied over root SSH): hostname, admin user `wasify` with
+    the owner's SSH key, static IP, `/etc/rancher/k3s/config.yaml` (role, token from
+    `random_password`, first server), the data disk on wasify-w-2, Tailscale when a key is given.
+- **Remaking:** a new image release does not rebuild VMs (`ignore_changes`); nodes update with
+  `bootc upgrade`. `tofu destroy` removes only what it made, and only with the owner's yes.
 - **The Proxmox MCP server** is how Claude Code reads the cluster (the inventory in phase 0, the
   VMs' state after an apply) and does one-off work. Changes that should last go into the OpenTofu
   code, not into one-off MCP calls.
@@ -198,9 +204,9 @@ Answer inline with the date.
 | # | Question | Default if unanswered | Affects |
 |---|---|---|---|
 | Q1 | Desktop hypervisor on the Intel Mac: UTM or VirtualBox? | Both supported; UTM first | Desktop disk images, `vm-guest` |
-| Q2 | Proxmox: is it already one cluster of 6 nodes, which version, and are there VMs or data on the nodes that must be kept? Which Proxmox MCP server is it? | Answered by the phase 0 inventory; nothing is deleted without asking | Phase 0, phase 2 |
+| Q2 | Answered 2026-12-07 (inventory in `docs/homelab.md`): one cluster `homelab` of 6 nodes on Proxmox 9.1.5; no rebuild; the cluster is for the k3s VMs only: `truenas` removed, `tailscale-router-01` (pve01) kept for now. MCP server: `@samik081/mcp-pve`, read-only token `mcp@pve!claude` | Nothing is deleted without asking | Phase 0, phase 2 |
 | Q3 | Volumes for Postgres and SeaweedFS's data: `local-path` (the data lives on one node's disk; simple) or Longhorn across the nodes? | `local-path` for v1 | `wasify-ai` home-lab overlay |
-| Q4 | Tailscale: on every node (admin SSH and the app from outside), or one subnet router? | Every node, through the `tailscale` feature; the auth key from OpenTofu, never committed | `tailscale` feature |
+| Q4 | Tailscale: on every node (admin SSH and the app from outside), or one subnet router? A subnet router (`tailscale-router-01`, pve01) already serves the LAN | Every node, through the `tailscale` feature; the auth key from OpenTofu, never committed | `tailscale` feature |
 | Q5 | Static IPs and the LAN host name for the app (for example `wasifyai.home.arpa`)? | Static IPs from a range you give; `wasifyai.home.arpa` | `infra/proxmox`, overlay |
 | Q6 | Desktop Flatpaks for v1: LibreOffice and VLC enough? | LibreOffice, VLC | `flatpaks` |
 | Q7 | Answered: name and art (2026-12-07) | "Wasify OS"; wordmark, lockup, icon and backgrounds in `branding/` | `branding` |

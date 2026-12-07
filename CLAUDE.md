@@ -21,7 +21,8 @@ SSH.
 
 **Status (2026-12-07):** branding done (`branding/`); phase 1 done: CI builds, lints and pushes
 `ghcr.io/wasif-danesh/wasify-os-server` (public), and the `disk` workflow makes its qcow2. Not
-yet booted: the first boot is phase 2 on Proxmox. The plan, phases and open questions are in `docs/plan.md`.
+yet booted: the first boot is phase 2 on Proxmox. Phase 2: the cluster is cleaned and inventoried
+(`docs/homelab.md`); `infra/proxmox/` is written and validates, not yet applied. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -31,7 +32,7 @@ Update this file whenever commands, layout or conventions change.
 | Doing anything non-trivial | `docs/plan.md` (where it runs, decisions, features, phases) |
 | Adding, changing or removing a feature | `docs/plan.md` "Features" |
 | Touching k3s, cloud-init or node updates | `docs/plan.md` "Server image" |
-| Touching Proxmox, OpenTofu or the Proxmox MCP server | `docs/plan.md` "Proxmox and OpenTofu", and `docs/homelab.md` (the inventory, once written) |
+| Touching Proxmox, OpenTofu or the Proxmox MCP server | `docs/plan.md` "Proxmox and OpenTofu", and `docs/homelab.md` (the inventory) |
 | Touching how Wasify AI is deployed | `docs/plan.md` "Wasify AI on the cluster": that work belongs in `~/Projects/wasify-ai` |
 | Touching CI, tags, signing or disk images | `docs/plan.md` "Build, sign, release" |
 | Tempted to add GPUs, local models, ISOs or channels | `docs/plan.md` "Later": not in v1; ask first |
@@ -82,7 +83,7 @@ images/                     server.features, desktop.features (one feature name 
 features/<name>/            README.md, build.sh (optional), files/ (optional)
 branding/                   logo SVGs, wallpapers, login and boot backgrounds; README says where each came from
 disk/                       image-builder configs: server.toml (Proxmox qcow2), desktop.toml (qcow2, VMDK)
-infra/proxmox/              OpenTofu: the template and the 6 VMs with cloud-init
+infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs with cloud-init (README.md there)
 .github/workflows/          build, lint, push to GHCR; disk images on demand; sign (phase 5)
 Justfile                    local commands
 docs/plan.md                the plan
@@ -102,10 +103,15 @@ just disk server            # qcow2 into output/ (needs a rootful Podman machine
 ```
 
 CI: `.github/workflows/build.yml` (build, lint, push on main; build only on pull requests;
-daily), `.github/workflows/disk.yml` (by hand: the server qcow2 as an artifact).
+daily), `.github/workflows/disk.yml` (by hand: the server qcow2 as a GitHub release
+`server-disk-YYYYMMDD-N` and an artifact).
 
 Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK), `just roll` (drain,
-`bootc upgrade`, reboot, uncordon, one node at a time), `cd infra/proxmox && tofu apply`.
+`bootc upgrade`, reboot, uncordon, one node at a time).
+
+Written, not yet applied: `cd infra/proxmox && tofu plan && tofu apply` (needs
+`PROXMOX_VE_API_TOKEN`, root SSH keys on the nodes and the cluster CA trusted; see
+`infra/proxmox/README.md`).
 
 A feature's `build.sh` runs with `WASIFY_IMAGE` (server or desktop), `WASIFY_CTX` (the repo,
 read-only) and `TARGETARCH`. Clean up what it leaves in `/var` and `/run`, and add a
