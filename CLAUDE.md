@@ -19,8 +19,9 @@ Access: LAN inside the home, Tailscale from outside.
 Repo: https://github.com/wasif-danesh/wasify-os (public). Images on GHCR are public too. Push over
 SSH.
 
-**Status (2026-12-07):** branding done (`branding/`); phase 1 (the server image) written, built
-and linted locally, CI not yet run. The plan, phases and open questions are in `docs/plan.md`.
+**Status (2026-12-07):** branding done (`branding/`); phase 1 done: CI builds, lints and pushes
+`ghcr.io/wasif-danesh/wasify-os-server` (public), and the `disk` workflow makes its qcow2. Not
+yet booted: the first boot is phase 2 on Proxmox. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
