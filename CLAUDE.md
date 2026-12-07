@@ -21,8 +21,10 @@ SSH.
 
 **Status (2026-12-07):** branding done (`branding/`); phase 1 done: CI builds, lints and pushes
 `ghcr.io/wasif-danesh/wasify-os-server` (public), and the `disk` workflow makes its qcow2. Not
-yet booted: the first boot is phase 2 on Proxmox. Phase 2: the cluster is cleaned and inventoried
-(`docs/homelab.md`); `infra/proxmox/` is written and validates, not yet applied. The plan, phases and open questions are in `docs/plan.md`.
+yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster is cleaned and inventoried
+(`docs/homelab.md`); `tofu apply` made the 6 VMs and all 6 k3s nodes are Ready (kubeconfig at
+`~/.kube/wasify-os.yaml` on the Mac); `just roll` rolled a new image through all 6. Phase 2 done.
+Next: phase 3, Wasify AI on the cluster (work in `wasify-ai`). The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -86,6 +88,7 @@ disk/                       image-builder configs: server.toml (Proxmox qcow2), 
 infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs with cloud-init (README.md there)
 .github/workflows/          build, lint, push to GHCR; disk images on demand; sign (phase 5)
 Justfile                    local commands
+infra/roll.sh               `just roll`: update the k3s nodes one at a time
 docs/plan.md                the plan
 docs/homelab.md             the Proxmox inventory (phase 0)
 README.md                   overview for visitors; keep its features, layout and commands in step
@@ -100,18 +103,19 @@ Built (`brew install just` for the `just` lines; or run the podman command insid
 just build server           # podman build -f Containerfile.server -t localhost/wasify-os-server:dev .
 just check server           # os-release, features and k3s version of the local image
 just disk server            # qcow2 into output/ (needs a rootful Podman machine)
+just roll --check           # which k3s nodes have a newer image
+just roll [node ...]        # update them one at a time: drain, bootc upgrade, reboot, uncordon
 ```
 
 CI: `.github/workflows/build.yml` (build, lint, push on main; build only on pull requests;
 daily), `.github/workflows/disk.yml` (by hand: the server qcow2 as a GitHub release
 `server-disk-YYYYMMDD-N` and an artifact).
 
-Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK), `just roll` (drain,
-`bootc upgrade`, reboot, uncordon, one node at a time).
+Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK).
 
-Written, not yet applied: `cd infra/proxmox && tofu plan && tofu apply` (needs
-`PROXMOX_VE_API_TOKEN`, root SSH keys on the nodes and the cluster CA trusted; see
-`infra/proxmox/README.md`).
+OpenTofu: `source ~/.config/wasify-os/tofu.env && cd infra/proxmox && tofu plan && tofu apply`
+(needs root SSH keys on the nodes and the cluster CA trusted; see `infra/proxmox/README.md`).
+The cluster: `KUBECONFIG=~/.kube/wasify-os.yaml kubectl get nodes`; VMs: `ssh wasify@192.168.1.20`.
 
 A feature's `build.sh` runs with `WASIFY_IMAGE` (server or desktop), `WASIFY_CTX` (the repo,
 read-only) and `TARGETARCH`. Clean up what it leaves in `/var` and `/run`, and add a

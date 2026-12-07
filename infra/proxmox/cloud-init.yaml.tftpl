@@ -2,6 +2,10 @@
 # ${hostname}: first boot of a Wasify OS server VM. Made by infra/proxmox; the k3s units are in the
 # image (features/k3s), switched off until this writes /etc/rancher/k3s/config.yaml.
 hostname: ${hostname}
+# Proxmox's meta-data has no local-hostname, so without these cloud-init falls back to the
+# image's "fedora" as the FQDN and sets that, and k3s refuses six nodes with one name.
+fqdn: ${hostname}
+prefer_fqdn_over_hostname: false
 preserve_hostname: false
 
 users:
@@ -29,6 +33,7 @@ write_files:
     permissions: "0600"
     content: |
       token: ${k3s_token}
+      node-name: ${hostname}
       node-ip: ${ip}
 %{ if role == "server" ~}
 %{ if cluster_init ~}

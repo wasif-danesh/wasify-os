@@ -33,3 +33,7 @@ disk image:
       -v /var/lib/containers/storage:/var/lib/containers/storage \
       {{builder}} --type qcow2 --rootfs xfs \
       localhost/$(just name {{image}}):dev
+
+# update the k3s nodes to the newest image, one at a time: just roll [--check] [node ...]
+roll *args:
+    infra/roll.sh {{args}}

@@ -35,9 +35,10 @@ There is no pve05: the names skip it and `192.168.1.14` does not answer.
 
 ## VMs today
 
-| VMID | Node | Name | Size | What it is |
-|---|---|---|---|---|
-| 101 | pve01 | `tailscale-router-01` | 1 vCPU, 1 GB, 16 GB | Ubuntu 24.04 Tailscale subnet router for the LAN. Keep until every k3s node runs Tailscale itself |
+| VMID | Node | Name | What it is |
+|---|---|---|---|
+| 101 | pve01 | `tailscale-router-01` | Ubuntu 24.04 Tailscale subnet router for the LAN (1 vCPU, 1 GB, 16 GB). Keep until every k3s node runs Tailscale itself |
+| 120 to 125 | all | `wasify-cp-1` to `wasify-w-3` | The k3s VMs, made by OpenTofu (`infra/proxmox`) on 2026-12-07; see "k3s VM layout" |
 
 The cluster is for the k3s VMs only (owner, 2026-12-07).
 
@@ -57,7 +58,7 @@ The cluster is for the k3s VMs only (owner, 2026-12-07).
 - No backup jobs yet; the k3s VMs get them in OpenTofu (phase 2).
 - The two 2 TB HDDs on pve01: becoming the `hdd` store (see below).
 
-## k3s VM layout (proposed 2026-12-07; IPs agreed)
+## k3s VM layout (agreed and applied 2026-12-07)
 
 The cluster exists to run apps, so each VM takes almost all of its host. Each host keeps about
 2 GB of RAM for Proxmox itself (3 GB on pve01, which also runs the Tailscale router) and about
