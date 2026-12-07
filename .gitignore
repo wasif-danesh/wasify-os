@@ -1,0 +1,10 @@
+# Build and VM outputs
+output/
+*.qcow2
+*.raw
+*.iso
+# Ignition files are generated from disk/*.bu
+*.ign
+# Secrets
+*.env
+cosign.key
