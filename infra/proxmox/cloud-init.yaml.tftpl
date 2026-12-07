@@ -55,6 +55,11 @@ write_files:
 %{ endif ~}
 
 runcmd:
+%{ if data_disk ~}
+  # A fresh filesystem's top folder has no SELinux label; containers may only write to
+  # container_file_t, which k3s-selinux gives this path.
+  - [restorecon, -R, /var/lib/rancher/k3s/storage]
+%{ endif ~}
 %{ if role == "server" ~}
   - [systemctl, enable, --now, --no-block, k3s.service]
 %{ else ~}

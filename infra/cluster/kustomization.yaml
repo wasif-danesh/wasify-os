@@ -1,0 +1,14 @@
+# What the k3s cluster needs before any app: Argo CD and a storage class for pve01's hard disks.
+# Apply from the Mac:  kubectl apply --server-side -k infra/cluster   (or: just cluster)
+# Apps (Wasify AI web) are deployed by Argo CD from their own repos.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The upstream install manifest has no namespace of its own; this puts it in argocd (cluster-wide
+# objects such as the StorageClass are left alone).
+namespace: argocd
+
+resources:
+  - argocd-namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
+  - storageclass-local-path-hdd.yaml

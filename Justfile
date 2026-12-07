@@ -37,3 +37,7 @@ disk image:
 # update the k3s nodes to the newest image, one at a time: just roll [--check] [node ...]
 roll *args:
     infra/roll.sh {{args}}
+
+# what the k3s cluster needs before apps: Argo CD and the hdd StorageClass (infra/cluster)
+cluster:
+    KUBECONFIG="${KUBECONFIG:-$HOME/.kube/wasify-os.yaml}" kubectl apply --server-side -k infra/cluster

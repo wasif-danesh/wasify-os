@@ -89,6 +89,7 @@ infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs wi
 .github/workflows/          build, lint, push to GHCR; disk images on demand; sign (phase 5)
 Justfile                    local commands
 infra/roll.sh               `just roll`: update the k3s nodes one at a time
+infra/cluster/              kustomization: Argo CD (pinned) and the local-path-hdd StorageClass (`just cluster`)
 docs/plan.md                the plan
 docs/homelab.md             the Proxmox inventory (phase 0)
 README.md                   overview for visitors; keep its features, layout and commands in step
@@ -105,6 +106,7 @@ just check server           # os-release, features and k3s version of the local 
 just disk server            # qcow2 into output/ (needs a rootful Podman machine)
 just roll --check           # which k3s nodes have a newer image
 just roll [node ...]        # update them one at a time: drain, bootc upgrade, reboot, uncordon
+just cluster                # Argo CD and the local-path-hdd StorageClass onto the cluster
 ```
 
 CI: `.github/workflows/build.yml` (build, lint, push on main; build only on pull requests;

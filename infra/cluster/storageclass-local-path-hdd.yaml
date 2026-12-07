@@ -1,0 +1,15 @@
+# Volumes on wasify-w-2's 3.3 TB data disk (pve01's hard disks, the `hdd` Proxmox store).
+# k3s's local-path provisioner keeps volumes in /var/lib/rancher/k3s/storage, which on wasify-w-2
+# is that disk; allowedTopologies makes the scheduler put pods that use this class there.
+# For Postgres and SeaweedFS (docs/homelab.md). No redundancy: back up what matters.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-path-hdd
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowedTopologies:
+  - matchLabelExpressions:
+      - key: wasify-os/storage
+        values: ["hdd"]
