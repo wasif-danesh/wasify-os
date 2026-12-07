@@ -1,0 +1,23 @@
+# Wasify OS server: a k3s node with no app in it (docs/plan.md "Server image").
+# Build: just build server   (or: podman build -f Containerfile.server -t localhost/wasify-os-server .)
+
+# Pinned to the Fedora major version; Renovate and digest pins come later (docs/plan.md "Later").
+ARG BASE_IMAGE=quay.io/fedora/fedora-bootc:45
+FROM ${BASE_IMAGE}
+
+# Set by the build engine for the platform being built (amd64 in CI, arm64 on an Apple Silicon Mac).
+ARG TARGETARCH
+# Set by CI: the build's date tag, shown as IMAGE_VERSION in os-release.
+ARG IMAGE_VERSION=dev
+
+# The repo is mounted, not copied, so none of it stays in a layer of the image.
+RUN --mount=type=bind,source=.,target=/ctx,ro \
+    TARGETARCH="${TARGETARCH}" IMAGE_VERSION="${IMAGE_VERSION}" /ctx/build/apply-features.sh server
+
+LABEL org.opencontainers.image.title="Wasify OS server" \
+      org.opencontainers.image.description="Wasify OS server: a Fedora bootc k3s node" \
+      org.opencontainers.image.source="https://github.com/wasif-danesh/wasify-os" \
+      org.opencontainers.image.licenses="MIT" \
+      containers.bootc="1"
+
+RUN bootc container lint

@@ -1,0 +1,7 @@
+# Features of the server image, applied in this order. One per line; delete a line to remove one.
+branding
+vm-guest
+cloud-init
+ssh
+k3s
+tailscale

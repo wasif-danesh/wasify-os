@@ -1,0 +1,50 @@
+# Build the server image, lint it (inside the Containerfile) and push it to GHCR.
+# Pull requests build only. Pushes to main, the daily run and manual runs also push.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "30 5 * * *"  # daily, on the latest Fedora bootc base
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/wasify-os-server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Date tag
+        id: date
+        run: echo "tag=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and lint
+        run: |
+          podman build -f Containerfile.server \
+            --build-arg IMAGE_VERSION=${{ steps.date.outputs.tag }} \
+            -t "$IMAGE:latest" -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:${{ steps.date.outputs.tag }}" .
+
+      - name: What is inside
+        run: |
+          podman run --rm "$IMAGE:latest" bash -c \
+            'grep -E "^(PRETTY_NAME|ID|IMAGE_VERSION)=" /usr/lib/os-release; cat /usr/lib/wasify/features; k3s --version | head -1'
+
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for tag in latest ${{ github.sha }} ${{ steps.date.outputs.tag }}; do
+            podman push "$IMAGE:$tag"
+          done

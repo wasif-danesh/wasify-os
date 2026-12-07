@@ -8,3 +8,8 @@ output/
 # Secrets
 *.env
 cosign.key
+# OpenTofu state and secrets
+*.tfstate
+*.tfstate.*
+.terraform/
+*.secret.tfvars

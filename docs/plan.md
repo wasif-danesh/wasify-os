@@ -1,28 +1,39 @@
 # Wasify OS: plan for v1
 
-Written 2026-12-07, simplified the same day. Status: planning, nothing built. Answers to the open
-questions at the end change this plan; record each answer there with its date.
+Written 2026-12-07; simplified, then reshaped the same day around the Proxmox home lab. Status:
+planning, nothing built. Answers to the open questions at the end change this plan; record each
+answer there with its date.
 
 ## Purpose
 
-Learn how to build an operating system as images, run CI/CD for it, and add or remove features
-on demand. v1 is deliberately small. Bigger goals (GPUs, local AI, real hardware) wait in
-"Later" until new hardware arrives.
+Learn how to build an operating system as images, run CI/CD for it, provision it as code, and add
+or remove features on demand. v1 is deliberately small. GPUs and local models wait in "Later".
+
+## Where it runs
+
+| Place | What runs there |
+|---|---|
+| **Home lab: 6 PCs with Proxmox VE** | One Proxmox cluster (the hypervisor; Wasify OS does not replace it). On each PC, one VM running **Wasify OS server**. The 6 VMs form one **k3s** cluster. A test environment: the PCs have between 12 GB and 64 GB RAM each. |
+| **The k3s cluster** | **Wasify AI web**, deployed by Argo CD with the Helm chart from the `wasify-ai` repo (its "Staging (home lab)" environment). Cloud models only, no GPU. |
+| **Intel MacBook (32 GB)** | **Wasify OS desktop** in UTM or VirtualBox, to test that the **Wasify AI desktop app** runs on Linux. |
+| **Apple Silicon MacBook** | Where the code is written. Can build the server image natively for arm64 checks. |
+| **GitHub** | The repo (https://github.com/wasif-danesh/wasify-os, public), CI, and the images on GHCR. |
+
+Access: on the LAN inside the home; through Tailscale from outside.
 
 ## v1 scope
 
-| | Desktop | Server |
+| | Server | Desktop |
 |---|---|---|
-| Runs on | a VM on the Intel MacBook (32 GB) | a VM on the same MacBook |
-| Job | a branded KDE desktop that opens Wasify AI | runs the Wasify AI web app |
-| AI | none locally; uses the server | cloud models only (LiteLLM to the vendors; media on Runware, WaveSpeed, fal.ai) |
-| GPU | none (the VM's virtual display) | none |
-| Base | Aurora (Universal Blue, KDE Plasma) | uCore minimal (Universal Blue, on Fedora CoreOS) |
-| Installed by | a qcow2 disk image from image-builder | Fedora CoreOS + an Ignition file that rebases it to our image |
-| Image | `ghcr.io/wasif-danesh/wasify-os` | `ghcr.io/wasif-danesh/wasify-os-server` |
+| Job | A Kubernetes (k3s) node; holds no app | Runs the Wasify AI desktop app |
+| Base | Fedora bootc (`quay.io/fedora/fedora-bootc`) | Aurora (Universal Blue, KDE Plasma) |
+| Runs as | 6 Proxmox VMs, made by OpenTofu | A VM on the Intel Mac (UTM or VirtualBox) |
+| Set up by | A qcow2 template + cloud-init per VM | A qcow2 (UTM) or VMDK (VirtualBox) from image-builder |
+| AI | None in the OS; the app on the cluster uses cloud models | The desktop app, with cloud models |
+| GPU | None | None |
+| Image | `ghcr.io/wasif-danesh/wasify-os-server` | `ghcr.io/wasif-danesh/wasify-os` |
 
-Two images, one variant each, x86_64 only. Both VMs can run at the same time (about 16 GB
-between them). Repo: https://github.com/wasif-danesh/wasify-os (public).
+Two images, one variant each, x86_64 (the server also builds for arm64 for local checks).
 
 ## Decisions
 
@@ -30,15 +41,19 @@ between them). Repo: https://github.com/wasif-danesh/wasify-os (public).
 |---|---|---|
 | D1 | **Fedora, not Debian** | bootc (image-based updates and rollback) is native on Fedora; Debian packages none of the bootc stack. |
 | D2 | **bootc images built from Containerfiles** | Builds are ordinary container builds, pushed to a registry; machines pull updates with `bootc upgrade` and go back with `bootc rollback`. |
-| D3 | **One repo for both images** | They share branding, build scripts, features, CI and the signing key. Per-image tags let each release on its own. Decided 2026-12-07. |
-| D4 | **Desktop on Aurora (KDE Plasma)** | Chosen 2026-12-04. Aurora brings Flathub, codecs and a finished KDE setup. |
-| D5 | **Server on uCore minimal** | Owner 2026-12-07: uCore preferred, Fedora bootc acceptable. uCore runs in an x86_64 VM, and its `stable-nvidia` tags make a later GPU server a tag change. It installs the CoreOS way: Fedora CoreOS boots with an Ignition file (written in Butane) that rebases it to our image, which is itself something to learn. `-minimal` so our features add what the server needs. Fallback if the install path fails in the VM: `quay.io/fedora/fedora-bootc` with a qcow2 from image-builder, like the desktop. |
+| D3 | **One repo for both images** | They share branding, build scripts, features, CI and the signing key. Decided 2026-12-07. |
+| D4 | **Desktop on Aurora (KDE Plasma)** | Chosen 2026-12-04. Flathub, codecs and a finished KDE setup. |
+| D5 | **Server on Fedora bootc with cloud-init** | Owner 2026-12-07: "do what works". Proxmox sets VMs up with cloud-init (name, SSH key, network, first-boot data); uCore and Fedora CoreOS use Ignition, which Proxmox does not support except by hand-editing each VM's QEMU arguments on the host. Fedora bootc with cloud-init fits a Proxmox template cloned six times. uCore stays an option for a later GPU node. |
 | D6 | **Plain Containerfile + scripts, not BlueBuild YAML** | Better for learning what each step does. |
-| D7 | **Features are folders, switched on by a list per image** | The project's goal is adding and removing features. One feature = one folder; one line in an image's list turns it on. See "Features". |
-| D8 | **Wasify AI runs as containers under Podman Quadlets** | Same images as the `wasify-ai` repo's `compose.yaml`. The app updates through `podman auto-update`, without an OS rebuild. |
-| D9 | **Desktop apps are Flatpaks** | Through Flatpak's own preinstall lists (`/usr/share/flatpak/preinstall.d/`), not a script of our own. |
-| D10 | **Desktop disk image with image-builder; server through Ignition** | bootc-image-builder was merged into image-builder (its repo is archived). v1 makes a qcow2 for the desktop VM; the server installs the CoreOS way (D5). ISOs come later. |
-| D11 | **`os-release` keeps `ID=fedora`** | Tools, image-builder among them, read `ID` to recognise the system. We change `NAME`, `PRETTY_NAME`, `VARIANT_ID`, the URLs and `LOGO` only. |
+| D7 | **Features are folders, switched on by a list per image** | One feature = one folder; one line in an image's list turns it on. See "Features". |
+| D8 | **The server OS holds no app** | Owner 2026-12-07: the server is a k3s node. Wasify AI web is deployed onto the cluster by Argo CD from the `wasify-ai` repo, and updates there, never by rebuilding the OS. |
+| D9 | **k3s: 3 control-plane nodes + 3 workers** | Owner 2026-12-07. The 3 servers run embedded etcd, so the cluster survives one of them going down. The k3s version is pinned in the image, so k3s upgrades arrive as OS updates. |
+| D10 | **Proxmox as code: OpenTofu, worked through the Proxmox MCP server** | Owner 2026-12-07. OpenTofu (the `bpg/proxmox` provider) declares the template and the 6 VMs; `tofu apply` makes or remakes them. Claude Code uses the Proxmox MCP server to read the cluster (nodes, storage, networks, VMs), check results and do one-off operations. The code lives in this repo, `infra/proxmox/`. |
+| D11 | **Desktop apps are Flatpaks; the Wasify AI desktop app is an RPM** | Flatpaks through Flatpak's preinstall lists. The Wasify AI desktop app is built as `.rpm` (and `.deb`) by the `wasify-ai` repo; it goes into the image as an RPM because there is no Flatpak of it, and it needs to be installed before first login. |
+| D12 | **Disk images with image-builder** | bootc-image-builder was merged into image-builder (its repo is archived). qcow2 for Proxmox and UTM, VMDK for VirtualBox. ISOs come later. |
+| D13 | **`os-release` keeps `ID=fedora`** | Tools, image-builder among them, read `ID` to recognise the system. We change `NAME`, `PRETTY_NAME`, `VARIANT_ID`, the URLs and `LOGO` only. |
+| D14 | **LAN inside, Tailscale outside** | Owner 2026-12-07. No ports forwarded from the internet. |
+| D15 | **Object storage stays SeaweedFS** | Owner 2026-12-07: SeaweedFS keeps the app's S3 interface, the same as on other clouds. |
 
 ## Features
 
@@ -53,75 +68,82 @@ features/<name>/
 
 Each image lists its features, one per line, in `images/<image>.features`.
 `build/apply-features.sh <image>` copies each listed feature's `files/` and runs its `build.sh`,
-in list order. To add a feature, make the folder and add a line; to remove one, delete the line
-(the folder can stay). Nothing outside `features/` may depend on a feature being present.
+in list order. To add a feature, make the folder and add a line; to remove one, delete the line.
+Nothing outside `features/` may depend on a feature being present.
 
 ### v1 features
 
-| Feature | Desktop | Server | What it does |
+| Feature | Server | Desktop | What it does |
 |---|---|---|---|
-| `branding` | yes | yes | `os-release` names, wallpapers, look-and-feel, boot splash, login screen (desktop); `os-release` and login message (server) |
-| `vm-guest` | yes | yes | Guest tools for the hypervisor (QEMU guest agent, SPICE agent for clipboard and screen size) |
-| `flatpaks` | yes | | A Flatpak preinstall list, and the removal of Aurora apps we do not want |
-| `wasify-web-link` | yes | | A menu entry and desktop shortcut that open the server's Wasify AI in the browser |
-| `wasify-ai` | | yes | The Wasify AI stack as Quadlets (see "Server image") |
-| `ssh` | | yes | sshd hardening (password login off); the key comes from the Ignition file |
+| `branding` | yes | yes | `os-release` names; server: login message; desktop: wallpapers, look-and-feel, boot splash, login screen (art in `branding/`) |
+| `vm-guest` | yes | yes | QEMU guest agent (Proxmox and UTM use it); SPICE agent and VirtualBox guest tools on the desktop |
+| `cloud-init` | yes | | cloud-init, so Proxmox can set each VM's name, user, SSH key, network and k3s role |
+| `ssh` | yes | | sshd with keys only |
+| `k3s` | yes | | The k3s binary and its SELinux policy, pinned; units for a control-plane node and a worker; the role, token and first server come from cloud-init at first boot |
+| `tailscale` | yes | | Tailscale, so nodes and the app are reachable from outside (Q4) |
+| `flatpaks` | | yes | A Flatpak preinstall list, and the removal of Aurora apps we do not want |
+| `wasify-ai-desktop` | | yes | The Wasify AI desktop app's `.rpm`, from a `wasify-ai` release |
 
-Good first exercises after v1: `cockpit` (web admin on the server), `tailscale`, `ollama-cpu`.
-
-## Desktop image
-
-- `Containerfile.desktop`: `FROM` Aurora (the non-NVIDIA, non-DX stable image; exact name and
-  digest checked when the work starts), then `build/apply-features.sh desktop`.
-- Aurora is on Fedora 44 as of its 2026-11-03 release. We follow whatever Fedora Aurora is on.
-- Apps: what Aurora ships (Firefox and the KDE apps), plus the Flatpaks in the `flatpaks`
-  feature (Q6).
-- Wasify AI is reached in the browser at the server's address. The Wasify AI desktop app comes
-  later, once there is a Linux build.
+Good first exercises after v1: `cockpit` (web admin on the nodes), `node-exporter`.
 
 ## Server image
 
-- `Containerfile.server`: `FROM ghcr.io/ublue-os/ucore-minimal:stable` (name and digest checked
-  when the work starts), then `build/apply-features.sh server`. Headless. uCore follows Fedora
-  CoreOS stable, so its Fedora version can differ from the desktop's; that is fine.
-- Checked in phase 1: which update service uCore turns on (it replaces CoreOS's Zincati), and
-  that `dnf5` works in its container builds.
-- **Install (phase 2):** `disk/server.bu` is a Butane file holding the admin user, the SSH
-  public key and two first-boot units, following uCore's own auto-rebase template: rebase to
-  `ostree-unverified-registry:ghcr.io/wasif-danesh/wasify-os-server:latest`, reboot (and, from
-  phase 4, rebase again to the signed reference). `just ignition` compiles it to `server.ign`
-  with the Butane container (the `.ign` file is not committed). In UTM: boot the Fedora CoreOS
-  live ISO, then `sudo coreos-installer install /dev/vda --ignition-url <url of server.ign>`,
-  with the file served from the Mac over the VM network. This works in any hypervisor; passing
-  Ignition through QEMU's `fw_cfg` is the shortcut to try later.
-- The `wasify-ai` feature ships Quadlet files in `/usr/share/containers/systemd/` (system
-  services, run as root by Podman). They mirror `wasify-ai/compose.yaml`:
+- `Containerfile.server`: `FROM quay.io/fedora/fedora-bootc:45` (the major version; digest pins
+  with Renovate come later), then `build/apply-features.sh server`, then
+  `bootc container lint`. Headless. Built and linted 2026-12-07 (arm64, locally): 14 checks
+  passed, no warnings; 2.38 GB.
+- **No automatic updates on nodes:** Fedora bootc turns on `bootc-fetch-apply-updates.timer`,
+  which upgrades and reboots each machine by itself. The `k3s` feature masks it.
+- **k3s on bootc:** the binary goes in `/usr/bin` (the install script would write to
+  `/usr/local`, which is not part of the image). The SELinux policy comes from the `k3s-selinux`
+  RPM. k3s keeps its state in `/var/lib/rancher` and reads `/etc/rancher/k3s/config.yaml`, which
+  cloud-init writes at first boot (role, cluster token, the first server's address, node labels).
+  Only the matching unit is enabled: `k3s.service` on control-plane nodes, `k3s-agent.service` on
+  workers.
+- **Updates:** a new image reaches the nodes with `bootc upgrade` and a reboot, one node at a time:
+  drain, upgrade, reboot, uncordon. In v1 a script does this (`just roll`); a controller (kured or
+  the system-upgrade-controller) comes later.
+- **The cluster token** is a secret: never in the image or the repo. OpenTofu reads it from an
+  environment variable or a local, ignored file and passes it to cloud-init.
 
-| Unit | Image | Notes |
-|---|---|---|
-| `wasify.network` | | One Podman network, so containers reach each other by name (`postgres`, `api`, ...), as in compose |
-| `postgres.container` | `pgvector/pgvector:pg16` | Named volume |
-| `redis.container` | `redis:7` | |
-| `seaweedfs.container` + `seaweedfs-init` | `chrislusf/seaweedfs` | Object storage; the init unit (one-shot) creates the bucket |
-| `litellm.container` | `ghcr.io/berriai/litellm` | Vendor keys from the env file |
-| `embedder-model` + `embedder.container` | `ghcr.io/ggml-org/llama.cpp:server-*` | The one local model: bge-m3 on the CPU for search (635 MB, fetched once into a volume, checksum checked) |
-| `migrate` | `wasify-ai/api` | One-shot: `alembic upgrade head` before the API starts |
-| `api.container` | `ghcr.io/wasif-danesh/wasify-ai/api` | Port 8000 |
-| `media-worker.container` | `.../media-worker` | `COMFYUI_MODE=cloud` |
-| `notebooks-worker.container` | `.../wasifyai-notebooks` | |
-| `web.container` | `.../web` | Port 3000, the one port opened to the network |
+## Proxmox and OpenTofu (`infra/proxmox/`)
 
-- **Settings and secrets:** never in the image. The admin writes `/etc/wasify/wasify.env`
-  (mode 600) after install, from `wasify-ai/.env.example`; the units read it with
-  `EnvironmentFile=`. The services wait for the file to exist and stay stopped without it.
-- **Updates:** Wasify AI images use `AutoUpdate=registry` on `:latest`. Note that `wasify-ai`'s
-  CI pushes images only on a release tag or a manual run.
-- **Pulling private images:** the OS images are public (the repo is). If the `wasify-ai`
-  packages on GHCR are private, the admin puts a read-only token where Podman finds it across
-  reboots (root's default auth file is under `/run` and is lost; the exact setup is settled in
-  phase 2) (Q4).
-- **Sizing:** 4 CPU, 8 GB RAM, 40 GB disk for the VM (the notebooks worker and its document
-  models are the largest part). The desktop VM: 4 CPU, 8 GB RAM, 50 GB disk.
+- **Provider:** `bpg/proxmox`, with an API token for a Proxmox user made for OpenTofu (made by the
+  owner; never committed).
+- **What it declares:**
+  - the server qcow2 (from CI) uploaded to each node's storage as a template;
+  - 6 VMs, one per Proxmox node: 3 `control-plane` and 3 `worker`, each sized to its host (CPU,
+    RAM, disk from `infra/proxmox/nodes.auto.tfvars`, filled from the inventory);
+  - cloud-init for each VM: hostname, user, SSH key, static IP on the LAN, k3s role and token.
+- **Remaking:** `tofu apply` after changing the template or a node's size; `tofu destroy` removes
+  only the VMs it made.
+- **The Proxmox MCP server** is how Claude Code reads the cluster (the inventory in phase 0, the
+  VMs' state after an apply) and does one-off work. Changes that should last go into the OpenTofu
+  code, not into one-off MCP calls.
+- **State:** OpenTofu's state file stays local and ignored in v1 (it holds secrets). A remote
+  backend is later.
+
+## Wasify AI on the cluster (work in the `wasify-ai` repo)
+
+The OS repo provides the nodes; deploying the app is `wasify-ai`'s job. What that repo needs:
+
+- **Images on GHCR:** its CI pushes images only on a release tag or a manual run; none are
+  published yet (checked 2026-12-07). A release `v0.1.0` (or a manual run) publishes them.
+- **The home-lab overlay:** `deploy/helm/wasifyai/values/cloud/homelab.yaml` assumes a
+  Debian/Ubuntu k3s host; it needs the host name for the LAN and Tailscale, and a storage choice
+  (Q3).
+- **Argo CD:** installed once on the cluster; then `deploy/argocd/application-staging.yaml`.
+- **Secrets:** `scripts/k8s-secrets.sh` creates `wasifyai-secrets` (provider keys); never in Git.
+- **The desktop app as `.rpm` and `.deb`:** its CI builds only a `.deb` on Linux today; the
+  desktop image needs the `.rpm` (owner 2026-12-07: both are part of Wasify AI).
+
+## Desktop image
+
+- `Containerfile.desktop`: `FROM` Aurora (the non-NVIDIA, non-DX stable image; name and digest
+  checked when the work starts), then `build/apply-features.sh desktop`. Aurora is on Fedora 44
+  as of its 2026-11-03 release; we follow whatever Fedora Aurora is on.
+- Apps: what Aurora ships, the Flatpaks in the `flatpaks` feature, and the Wasify AI desktop app.
+- Runs on the Intel Mac: qcow2 for UTM, VMDK for VirtualBox, with 4 CPU, 8 GB RAM, 50 GB disk.
 
 ## Rules for the image
 
@@ -134,47 +156,40 @@ Good first exercises after v1: `cockpit` (web admin on the server), `tailscale`,
 
 ## Build, sign, release
 
-- **CI (GitHub Actions):** on every push to `main`, build both images, run
-  `bootc container lint`, push to GHCR with tags `:latest`, `:<git sha>` and `:<YYYYMMDD>`. A
-  daily run rebuilds on the latest Aurora and Fedora bases. Pull requests build but do not push.
-  The desktop job frees runner disk space first (Aurora is several GB).
-- **Updates on the VMs:** `bootc upgrade` pulls `:latest`; `bootc rollback` goes back one;
+- **CI (GitHub Actions):** on every push to `main`, build both images, lint, push to GHCR with
+  tags `:latest`, `:<git sha>` and `:<YYYYMMDD>`. A daily run rebuilds on the latest bases. Pull
+  requests build but do not push. The desktop job frees runner disk space first (Aurora is
+  several GB). A manual workflow makes the disk images (server qcow2; desktop qcow2 and VMDK)
+  and keeps them as release files.
+- **Updates:** `bootc upgrade` pulls `:latest`; `bootc rollback` goes back one;
   `bootc switch ghcr.io/...:<YYYYMMDD>` pins an older build.
-- **Signing (phase 4):** cosign signs each pushed image in CI. The image ships the public key,
+- **Signing (phase 5):** cosign signs each pushed image in CI. The image ships the public key,
   `/etc/containers/policy.json` and a `registries.d` file, so `bootc upgrade` checks signatures.
-  A machine moves to signed updates in two steps: first an unverified switch to our image (its
-  old policy does not know our key yet), then a switch to the signed reference.
-- **Disk images:** `just disk desktop` runs image-builder on the Intel Mac (Podman machine in
-  rootful mode) and writes a qcow2 with a user and an SSH key from `disk/desktop.toml`.
-  `just ignition` makes the server's Ignition file from `disk/server.bu`.
-- **Build hosts:** CI does the real builds. The Intel Mac builds x86_64 natively in its Podman
-  machine; the Apple Silicon Mac would emulate x86_64 and is slow.
+- **Build hosts:** CI does the real builds. The Apple Silicon Mac builds the server for arm64
+  for quick checks; the Intel Mac can build x86_64 natively in a Podman machine.
 
 ## Phases
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0. Setup | Repo on GitHub (created 2026-12-07), Intel Mac with UTM (Q1) and Podman machine | `just build server` works on the Intel Mac |
-| 1. Server image | `Containerfile.server`, features `branding`, `ssh`, `vm-guest`, `wasify-ai`; CI build and push | CI pushes `wasify-os-server`; image passes lint |
-| 2. Server VM | `disk/server.bu`, `just ignition`, Fedora CoreOS install in UTM that rebases to our image, `/etc/wasify/wasify.env` | Wasify AI opens at `http://<vm>:3000` from the Mac and answers a chat on a cloud model; a change pushed to `main` arrives through `bootc upgrade`; `bootc rollback` works |
-| 3. Desktop image and VM | `Containerfile.desktop`, features `branding`, `vm-guest`, `flatpaks`, `wasify-web-link` | Desktop VM boots with Wasify branding, the Flatpaks install, the shortcut opens the server's Wasify AI |
-| 4. Signing and checks | cosign in CI, policy in the images, smoke-test script run in CI | `bootc upgrade` refuses an unsigned image; CI fails on a broken image |
-| 5. Feature exercises | Add `cockpit`, remove it again; add `tailscale` | Each lands through CI and `bootc upgrade` with no other file changed |
+| 0. Proxmox ready | Proxmox MCP server connected to Claude Code; a Proxmox user and API token for OpenTofu (owner); a read-only inventory of the 6 nodes written to `docs/homelab.md` (CPU, RAM, disk, storage, network, existing VMs) | The inventory is written and each node's VM size is agreed |
+| 1. Server image | `Containerfile.server`, features `branding`, `vm-guest`, `cloud-init`, `ssh`, `k3s`, `tailscale`; CI build, lint, push (`.github/workflows/build.yml`); the qcow2 (`disk.yml`) | CI pushes `wasify-os-server`; the lint passes; the qcow2 is made. **Status 2026-12-07:** written; built and linted locally; CI not yet run |
+| 2. Proxmox VMs and k3s | `infra/proxmox/` OpenTofu: template, 6 VMs, cloud-init; `just roll` | `tofu apply` makes the 6 VMs; `kubectl get nodes` shows 3 control-plane and 3 workers Ready; an image change rolls through all 6 nodes |
+| 3. Wasify AI on the cluster | In `wasify-ai`: images published, home-lab overlay, Argo CD, secrets | Wasify AI web answers a chat on a cloud model on the LAN and through Tailscale |
+| 4. Desktop | `Containerfile.desktop`, features `branding`, `vm-guest`, `flatpaks`, `wasify-ai-desktop`; the `.rpm` from `wasify-ai` | The desktop VM boots on the Intel Mac with Wasify branding and the Wasify AI desktop app starts and runs a chat |
+| 5. Signing and exercises | cosign in CI, policy in the images; add then remove `cockpit` | `bootc upgrade` refuses an unsigned image; a feature lands and leaves through CI and `bootc upgrade` alone |
+
+Phase 0 and phase 1 can run at the same time: the image does not depend on Proxmox, and Proxmox
+only needs the image from phase 2.
 
 ## Later (not v1)
 
-Kept from the first plan of 2026-12-07; each becomes a feature or a variant when its hardware or
-need arrives:
-
-- NVIDIA variants (Aurora nvidia-open; uCore minimal `stable-nvidia` for the server) and AMD/Intel GPU
-  support, with GPU detection at boot.
-- Local AI on the desktop or server: Ollama and ComfyUI as Quadlets, models fetched at first
-  boot by VRAM tier.
+- GPU nodes (passthrough to a VM) with an `nvidia` server variant; local models.
+- Longhorn or Ceph for volumes that survive a node's loss (Q3).
+- A remote OpenTofu state backend; kured or the system-upgrade-controller for node updates.
 - `:testing` and `:stable` channels with promotion; Renovate pinning base images by digest.
-- Installer ISOs, real hardware, Secure Boot key enrollment.
-- Joining the home-lab k3s cluster.
-- More desktop apps: an IDE, Blender, the AI terminal, AI browser, AI agent, the Wasify AI
-  desktop app.
+- Installer ISOs, Secure Boot key enrollment.
+- More desktop apps: an IDE, Blender, the AI terminal, AI browser, AI agent.
 
 ## Open questions
 
@@ -182,12 +197,13 @@ Answer inline with the date.
 
 | # | Question | Default if unanswered | Affects |
 |---|---|---|---|
-| Q1 | Hypervisor on the Intel Mac: UTM (QEMU, opens qcow2 directly), VMware Fusion or VirtualBox? | UTM | Disk images, `vm-guest` |
-| Q2 | ~~Does the server VM also run on the Intel Mac? How much RAM?~~ | **Answered 2026-12-07:** both VMs on the Intel Mac, which has 32 GB | Phases 2 and 3 |
-| Q3 | ~~Name and art?~~ | **Answered 2026-12-07:** "Wasify OS"; a "Wasify OS" wordmark and lockup (the W tile + the name, Inter) on the boot and login screens and in About, the Wasify AI "W" as the small icon (SVG), and wallpapers, login and boot backgrounds made with GPT Image 2.6 in the Wasify AI app, in `branding/` (see its README) | `branding` |
-| Q4 | Are the `wasify-ai` images on GHCR public or private? (**Answered in part 2026-12-07:** the `wasify-os` repo is public, so its images are too.) | A pull token for private `wasify-ai` images | Server |
-| Q5 | ~~Server base: uCore or Fedora bootc?~~ | **Answered 2026-12-07:** uCore preferred, Fedora bootc as the fallback (D5) | Server image |
+| Q1 | Desktop hypervisor on the Intel Mac: UTM or VirtualBox? | Both supported; UTM first | Desktop disk images, `vm-guest` |
+| Q2 | Proxmox: is it already one cluster of 6 nodes, which version, and are there VMs or data on the nodes that must be kept? Which Proxmox MCP server is it? | Answered by the phase 0 inventory; nothing is deleted without asking | Phase 0, phase 2 |
+| Q3 | Volumes for Postgres and SeaweedFS's data: `local-path` (the data lives on one node's disk; simple) or Longhorn across the nodes? | `local-path` for v1 | `wasify-ai` home-lab overlay |
+| Q4 | Tailscale: on every node (admin SSH and the app from outside), or one subnet router? | Every node, through the `tailscale` feature; the auth key from OpenTofu, never committed | `tailscale` feature |
+| Q5 | Static IPs and the LAN host name for the app (for example `wasifyai.home.arpa`)? | Static IPs from a range you give; `wasifyai.home.arpa` | `infra/proxmox`, overlay |
 | Q6 | Desktop Flatpaks for v1: LibreOffice and VLC enough? | LibreOffice, VLC | `flatpaks` |
+| Q7 | Answered: name and art (2026-12-07) | "Wasify OS"; wordmark, lockup, icon and backgrounds in `branding/` | `branding` |
 
 ## Sources
 
@@ -196,8 +212,6 @@ Answer inline with the date.
 - Aurora release streams and image names: https://docs.getaurora.dev/guides/release-streams/
   and https://github.com/ublue-os/aurora/releases
 - Flatpak preinstall: https://man7.org/linux/man-pages/man1/flatpak-preinstall.1.html
-- uCore images, tags and the auto-rebase Butane template: https://github.com/ublue-os/ucore
-- Fedora CoreOS on QEMU (Ignition through `fw_cfg`):
-  https://docs.fedoraproject.org/en-US/fedora-coreos/provisioning-qemu/
-- The Wasify AI stack the server mirrors: `~/Projects/wasify-ai/compose.yaml` and
-  `docs/environments.md` in that repo.
+- uCore images: https://github.com/ublue-os/ucore
+- The Wasify AI deploy this cluster serves: in the `wasify-ai` repo, `docs/environments.md`
+  ("Staging (home lab)"), `deploy/helm/wasifyai/`, `deploy/argocd/application-staging.yaml`.

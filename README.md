@@ -1,16 +1,17 @@
 # Wasify OS
 
-A custom, image-based Linux desktop and server for [Wasify AI](https://github.com/wasif-danesh),
+A custom, image-based Linux server and desktop for [Wasify AI](https://github.com/wasif-danesh/wasify-ai),
 built as [bootc](https://bootc-dev.github.io/bootc/) container images on Fedora.
 
-> **Status: planning.** Nothing is built yet. The plan, phases and open questions are in
-> [docs/plan.md](docs/plan.md). The commands below are planned and will change as the work lands.
+> **Status: phase 1.** The branding and the server image are written; the server image builds
+> and passes `bootc container lint`. The plan, phases and open questions are in
+> [docs/plan.md](docs/plan.md). Commands marked planned will change as the work lands.
 
 ## Why
 
 Wasify OS is a learning project: building an operating system as container images, running
-CI/CD for it, and adding or removing features on demand. Version 1 is deliberately small. GPU
-support, local AI models and real hardware come later.
+CI/CD for it, provisioning it as code, and adding or removing features on demand. Version 1 is
+deliberately small. GPU support and local AI models come later.
 
 ## What it is
 
@@ -18,19 +19,29 @@ The whole OS is a container image. CI builds it, pushes it to GitHub Container R
 machine pulls the new image with `bootc upgrade`. The update applies on the next reboot, and
 `bootc rollback` goes back to the previous image in one step.
 
-| | Desktop | Server |
+| | Server | Desktop |
 |---|---|---|
-| Image | `ghcr.io/wasif-danesh/wasify-os` | `ghcr.io/wasif-danesh/wasify-os-server` |
-| Base | [Aurora](https://getaurora.dev) (KDE Plasma) | [uCore minimal](https://github.com/ublue-os/ucore) (Fedora CoreOS) |
-| Job | A branded desktop that opens Wasify AI | Runs the Wasify AI web app |
-| AI | None locally; uses the server | Cloud models only |
-| Runs on (v1) | A VM on an Intel Mac | A VM on the same Mac |
-| Architecture | x86_64 | x86_64 |
+| Image | `ghcr.io/wasif-danesh/wasify-os-server` | `ghcr.io/wasif-danesh/wasify-os` |
+| Base | [Fedora bootc](https://docs.fedoraproject.org/en-US/bootc/) | [Aurora](https://getaurora.dev) (KDE Plasma) |
+| Job | A [k3s](https://k3s.io) Kubernetes node | Runs the Wasify AI desktop app |
+| Runs on | VMs on a [Proxmox VE](https://www.proxmox.com/en/proxmox-virtual-environment) cluster | A VM in UTM or VirtualBox |
+| Set up by | [OpenTofu](https://opentofu.org) + cloud-init | A disk image from image-builder |
 
-The server runs Wasify AI as containers under Podman Quadlets: Postgres, Redis, SeaweedFS,
-LiteLLM, a CPU search embedder, the API, the workers and the web app. They update through
-`podman auto-update` without an OS rebuild. Settings and API keys live in
-`/etc/wasify/wasify.env` on the machine, never in the image.
+### The home lab
+
+```
+6 PCs running Proxmox VE (one cluster)
+ └─ one Wasify OS server VM on each PC, made by OpenTofu
+     └─ one k3s cluster: 3 control-plane nodes + 3 workers
+         └─ Wasify AI web, deployed by Argo CD from the wasify-ai repo (cloud models)
+
+Intel Mac
+ └─ Wasify OS desktop in UTM or VirtualBox
+     └─ the Wasify AI desktop app
+```
+
+The server OS holds no app: Wasify AI is deployed onto the cluster and updates there. It is
+reached on the LAN at home and through Tailscale from outside.
 
 ## Features
 
@@ -43,67 +54,69 @@ features/<name>/
   build.sh      optional; runs while the image is built
   files/        optional; copied into the image root
 images/
-  desktop.features
   server.features
+  desktop.features
 ```
 
 To add a feature, create its folder and add its name to a list. To remove it, delete the line.
 CI builds the new image, and machines pick it up with `bootc upgrade`.
 
-| Feature | Desktop | Server | What it does |
+| Feature | Server | Desktop | What it does |
 |---|---|---|---|
 | `branding` | yes | yes | Wasify names, wallpapers, boot splash, login screen |
-| `vm-guest` | yes | yes | Guest tools for the hypervisor (QEMU guest agent, SPICE agent) |
-| `flatpaks` | yes | | Desktop apps from Flathub, installed at first boot |
-| `wasify-web-link` | yes | | A menu entry that opens the server's Wasify AI |
-| `wasify-ai` | | yes | The Wasify AI stack as Quadlets |
-| `ssh` | | yes | SSH with keys only |
+| `vm-guest` | yes | yes | Guest tools for Proxmox, UTM and VirtualBox |
+| `cloud-init` | yes | | Lets Proxmox set each VM's name, user, key, network and role |
+| `ssh` | yes | | SSH with keys only |
+| `k3s` | yes | | k3s, pinned, as a control-plane node or a worker |
+| `tailscale` | yes | | Access from outside the home |
+| `flatpaks` | | yes | Desktop apps from Flathub, installed at first boot |
+| `wasify-ai-desktop` | | yes | The Wasify AI desktop app |
 
 ## Repository layout
 
 ```
+Containerfile.server        FROM Fedora bootc, applies the server features
 Containerfile.desktop       FROM Aurora, applies the desktop features
-Containerfile.server        FROM uCore minimal, applies the server features
 build/apply-features.sh     copies and runs each listed feature
 images/                     the feature list per image
 features/                   one folder per feature
-disk/                       desktop.toml (image-builder), server.bu (Butane / Ignition)
+branding/                   logo, wordmark, wallpapers, login and boot art
+disk/                       image-builder configs for the disk images
+infra/proxmox/              OpenTofu: the VM template and the 6 VMs
 .github/workflows/          build, lint, push and sign the images
 Justfile                    local commands
 docs/plan.md                the plan
 ```
 
-## Building (planned)
+## Building
 
-Requirements: [Podman](https://podman.io) and [just](https://just.systems). Builds are x86_64;
-on an Apple Silicon Mac they run under emulation and are slow.
+Requirements: [Podman](https://podman.io) and [just](https://just.systems).
 
 ```bash
 just build server           # build the server image locally
-just build desktop          # build the desktop image locally
-just disk desktop           # make a qcow2 for a VM with image-builder
-just ignition               # make the server's Ignition file from disk/server.bu
+just check server           # show its os-release, features and k3s version
+just disk server            # the qcow2 for the Proxmox template (rootful Podman)
 ```
+
+Planned: `just build desktop` and `just disk desktop` (a qcow2 for UTM and a VMDK for
+VirtualBox).
 
 CI builds both images on every push to `main` and pushes them with the tags `:latest`,
 `:<git sha>` and `:<YYYYMMDD>`. A daily run rebuilds them on the latest upstream bases.
 
-## Installing (planned)
+## Deploying (planned)
 
-**Desktop:** make the qcow2 with `just disk desktop` and open it in UTM (or another QEMU-based
-hypervisor).
-
-**Server:** boot the Fedora CoreOS live ISO in a VM, then install with the Ignition file. On
-first boot it switches to the Wasify OS server image and reboots:
+**The server VMs**, with an API token for Proxmox and the cluster's secrets in local, ignored
+files:
 
 ```bash
-sudo coreos-installer install /dev/vda --ignition-url http://<your-mac>:8000/server.ign
+cd infra/proxmox
+```
+```bash
+tofu apply
 ```
 
-After install, write `/etc/wasify/wasify.env` (from `.env.example` in the Wasify AI repo) and the
-services start.
-
-**Updates and rollback**, on either machine:
+**Updates and rollback** on any machine:
 
 ```bash
 sudo bootc upgrade          # pull the newest image; applies on reboot
@@ -111,27 +124,26 @@ sudo bootc upgrade          # pull the newest image; applies on reboot
 ```bash
 sudo bootc rollback         # go back to the previous image
 ```
-```bash
-sudo bootc switch ghcr.io/wasif-danesh/wasify-os-server:20261207   # pin a dated build
-```
+
+On the cluster, `just roll` updates the nodes one at a time (drain, upgrade, reboot, uncordon).
 
 ## Roadmap
 
-v1 has five phases: setup, the server image, the server VM, the desktop image and VM, then
-signing and feature exercises. After v1, as hardware arrives: NVIDIA, AMD and Intel GPU support,
-local AI (Ollama, ComfyUI and models fetched at first boot), installer ISOs, release channels and
-real hardware. See [docs/plan.md](docs/plan.md).
+v1 has six phases: Proxmox inventory, the server image, the VMs and k3s, Wasify AI on the
+cluster, the desktop, then signing and feature exercises. After v1: GPU nodes, local AI, shared
+storage across nodes, installer ISOs and release channels. See [docs/plan.md](docs/plan.md).
 
 ## Credits
 
 Wasify OS builds on the work of:
 
-- [Universal Blue](https://universal-blue.org): [Aurora](https://getaurora.dev) and
-  [uCore](https://github.com/ublue-os/ucore)
-- [Fedora](https://fedoraproject.org), [Fedora CoreOS](https://fedoraproject.org/coreos/) and
-  [bootc](https://bootc-dev.github.io/bootc/)
-- [osbuild image-builder](https://osbuild.org)
-- [Podman](https://podman.io) and [Flathub](https://flathub.org)
+- [Fedora](https://fedoraproject.org) and [bootc](https://bootc-dev.github.io/bootc/)
+- [Universal Blue](https://universal-blue.org) and [Aurora](https://getaurora.dev)
+- [k3s](https://k3s.io), [OpenTofu](https://opentofu.org) and
+  [Proxmox VE](https://www.proxmox.com/en/proxmox-virtual-environment)
+- [osbuild image-builder](https://osbuild.org), [Podman](https://podman.io) and
+  [Flathub](https://flathub.org)
+- [Inter](https://rsms.me/inter/) for the wordmark
 
 Wasify OS is not affiliated with or endorsed by these projects. Their names and logos belong to
 their owners and are not used in what Wasify OS shows its users.

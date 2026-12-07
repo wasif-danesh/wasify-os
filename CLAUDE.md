@@ -1,28 +1,37 @@
 # wasify-os: instructions for Claude Code
 
 wasify-os builds **Wasify OS**, a custom, image-based Linux. Its purpose is learning: building an
-OS as images, CI/CD for it, and adding or removing features on demand. v1 is kept small.
+OS as images, CI/CD for it, provisioning it as code, and adding or removing features on demand.
+v1 is kept small.
 
-One repo builds two Fedora **bootc** images, x86_64 only:
+One repo builds two Fedora **bootc** images and provisions the home lab:
 
-- **desktop** (`wasify-os`): Aurora (KDE Plasma) base, runs in a VM on the Intel MacBook, opens
-  the server's Wasify AI in the browser. No local AI, no GPU.
-- **server** (`wasify-os-server`): uCore minimal base (Fedora CoreOS), headless, runs the Wasify
-  AI web stack as Podman Quadlets with cloud models only. No GPU. Installed by Fedora CoreOS +
-  Ignition, which rebases to our image. Fallback base: Fedora bootc.
+- **server** (`wasify-os-server`): Fedora bootc base, headless, a **k3s node** with no app in it.
+  Six of them run as VMs, one on each PC of the owner's **Proxmox VE** cluster, made by
+  **OpenTofu** (`infra/proxmox/`) and set up by cloud-init: 3 control-plane nodes + 3 workers.
+  **Wasify AI web** runs on that cluster, deployed by Argo CD from the `wasify-ai` repo. Cloud
+  models only, no GPU.
+- **desktop** (`wasify-os`): Aurora (KDE Plasma) base, a VM in UTM or VirtualBox on the Intel
+  MacBook, to test that the **Wasify AI desktop app** (its `.rpm`) runs on Linux.
 
-Repo: https://github.com/wasif-danesh/wasify-os (public). Images on GHCR are public too.
+Access: LAN inside the home, Tailscale from outside.
 
-**Status (2026-12-07):** planning. Nothing is built yet. The plan, phases and open questions are
-in `docs/plan.md`. Update this file whenever commands, layout or conventions change.
+Repo: https://github.com/wasif-danesh/wasify-os (public). Images on GHCR are public too. Push over
+SSH.
+
+**Status (2026-12-07):** branding done (`branding/`); phase 1 (the server image) written, built
+and linted locally, CI not yet run. The plan, phases and open questions are in `docs/plan.md`.
+Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
 
 | When you are... | Read |
 |---|---|
-| Doing anything non-trivial | `docs/plan.md` (scope, decisions, features, phases) |
+| Doing anything non-trivial | `docs/plan.md` (where it runs, decisions, features, phases) |
 | Adding, changing or removing a feature | `docs/plan.md` "Features" |
-| Touching the server's Wasify AI units | `docs/plan.md` "Server image", and `compose.yaml` in `~/Projects/wasify-ai` |
+| Touching k3s, cloud-init or node updates | `docs/plan.md` "Server image" |
+| Touching Proxmox, OpenTofu or the Proxmox MCP server | `docs/plan.md` "Proxmox and OpenTofu", and `docs/homelab.md` (the inventory, once written) |
+| Touching how Wasify AI is deployed | `docs/plan.md` "Wasify AI on the cluster": that work belongs in `~/Projects/wasify-ai` |
 | Touching CI, tags, signing or disk images | `docs/plan.md` "Build, sign, release" |
 | Tempted to add GPUs, local models, ISOs or channels | `docs/plan.md` "Later": not in v1; ask first |
 | Answering an open question | `docs/plan.md` "Open questions"; record the answer there with its date |
@@ -38,52 +47,68 @@ answer changes a decision, update the plan first, then the code.
    `build.sh`, optional `files/`), switched on by one line in `images/<image>.features`. Nothing
    outside `features/` may depend on a feature being present. Removing a feature means deleting
    its line, nothing else.
-3. **The image holds only the system.** No app data, models or secrets in the image. Settings
-   and secrets live in `/etc/wasify/wasify.env`, written by the admin after install.
-4. **Wasify AI runs as containers** under Podman Quadlets in `/usr/share/containers/systemd/`,
-   using the images the `wasify-ai` repo publishes. It updates through `podman auto-update`,
-   never by rebuilding the OS.
-5. **Desktop apps are Flatpaks**, through `/usr/share/flatpak/preinstall.d/`. An RPM needs a
-   written reason in `docs/plan.md`.
-6. **Respect bootc's filesystem model.** `/usr` is read-only at runtime: defaults go in
-   `/usr/lib` and `/usr/share`. `/etc` holds only what an admin may edit. Never write into
-   `/var` at build time; create state with `systemd-tmpfiles` (`usr/lib/tmpfiles.d/`).
-7. **Never edit upstream** (Aurora, Fedora). Override in our own layer.
-8. **`os-release` keeps `ID=fedora`.** Change `NAME`, `PRETTY_NAME`, `VARIANT_ID`, URLs and
+3. **The server OS holds no app.** Wasify AI web is deployed onto k3s from the `wasify-ai` repo
+   and updates there. Never bake app containers, models or app config into the server image.
+4. **No secrets in the image or the repo.** The k3s token, Tailscale auth key, Proxmox API token
+   and provider keys come from local, ignored files or environment variables at `tofu apply` or
+   deploy time. OpenTofu state is ignored (it holds secrets).
+5. **Proxmox changes that should last are OpenTofu code.** Use the Proxmox MCP server to read the
+   cluster and check results; never leave a lasting change made only through MCP calls. Never
+   delete or overwrite a VM or storage on Proxmox without the owner's yes, naming what goes.
+6. **Desktop apps are Flatpaks**, through `/usr/share/flatpak/preinstall.d/`. An RPM needs a
+   written reason in `docs/plan.md` (the Wasify AI desktop app has one).
+7. **Respect bootc's filesystem model.** `/usr` is read-only at runtime: defaults go in
+   `/usr/lib` and `/usr/share`; binaries in `/usr/bin`, never `/usr/local`. `/etc` holds only what
+   an admin may edit. Never write into `/var` at build time; create state with `systemd-tmpfiles`
+   (`usr/lib/tmpfiles.d/`).
+8. **Never edit upstream** (Aurora, Fedora). Override in our own layer.
+9. **`os-release` keeps `ID=fedora`.** Change `NAME`, `PRETTY_NAME`, `VARIANT_ID`, URLs and
    `LOGO` only. No Aurora or Universal Blue names or logos left where a user sees them; upstream
    credit goes in `README.md`.
-9. **Every build script** starts with `set -euo pipefail`, is safe to run twice, uses
-   `dnf5 -y`, and cleans package caches at the end. Every Containerfile ends with
-   `bootc container lint`.
-10. **Engine-neutral scripts** on the build host: `${CONTAINER_ENGINE:-podman}`, never a
+10. **Every build script** starts with `set -euo pipefail`, is safe to run twice, uses
+    `dnf5 -y`, and cleans package caches at the end. Every Containerfile ends with
+    `bootc container lint`.
+11. **Engine-neutral scripts** on the build host: `${CONTAINER_ENGINE:-podman}`, never a
     hard-coded `docker`.
 
 ## Layout (planned)
 
 ```
+Containerfile.server        FROM fedora-bootc, runs build/apply-features.sh server
 Containerfile.desktop       FROM Aurora, runs build/apply-features.sh desktop
-Containerfile.server        FROM ucore-minimal, runs build/apply-features.sh server
 build/apply-features.sh     copies each listed feature's files/ and runs its build.sh
-images/                     desktop.features, server.features (one feature name per line)
+images/                     server.features, desktop.features (one feature name per line)
 features/<name>/            README.md, build.sh (optional), files/ (optional)
 branding/                   logo SVGs, wallpapers, login and boot backgrounds; README says where each came from
-disk/                       desktop.toml (image-builder: user, SSH key), server.bu (Butane:
-                            user, SSH key, auto-rebase to our image)
-.github/workflows/          build, lint, push to GHCR; sign (phase 4)
+disk/                       image-builder configs: server.toml (Proxmox qcow2), desktop.toml (qcow2, VMDK)
+infra/proxmox/              OpenTofu: the template and the 6 VMs with cloud-init
+.github/workflows/          build, lint, push to GHCR; disk images on demand; sign (phase 5)
 Justfile                    local commands
 docs/plan.md                the plan
+docs/homelab.md             the Proxmox inventory (phase 0)
 README.md                   overview for visitors; keep its features, layout and commands in step
 LICENSE                     MIT
 ```
 
-## Commands (planned; fill in as they are built)
+## Commands
+
+Built (`brew install just` for the `just` lines; or run the podman command inside each recipe):
 
 ```
-just build server           # build an image locally
-just build desktop
-just disk desktop           # qcow2 via image-builder, for UTM
-just ignition               # disk/server.bu -> server.ign (not committed)
+just build server           # podman build -f Containerfile.server -t localhost/wasify-os-server:dev .
+just check server           # os-release, features and k3s version of the local image
+just disk server            # qcow2 into output/ (needs a rootful Podman machine)
 ```
 
-Local builds run on the Intel MacBook (x86_64, Podman machine; rootful for `just disk`). The
-Apple Silicon Mac would emulate x86_64 and is slow. CI does the real builds.
+CI: `.github/workflows/build.yml` (build, lint, push on main; build only on pull requests;
+daily), `.github/workflows/disk.yml` (by hand: the server qcow2 as an artifact).
+
+Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK), `just roll` (drain,
+`bootc upgrade`, reboot, uncordon, one node at a time), `cd infra/proxmox && tofu apply`.
+
+A feature's `build.sh` runs with `WASIFY_IMAGE` (server or desktop), `WASIFY_CTX` (the repo,
+read-only) and `TARGETARCH`. Clean up what it leaves in `/var` and `/run`, and add a
+`usr/lib/tmpfiles.d` entry for any folder a package makes in `/var`; the lint fails otherwise.
+
+The Apple Silicon Mac builds the server for arm64 (quick checks). x86_64 builds run in CI or on
+the Intel Mac's Podman machine (rootful for `just disk`).

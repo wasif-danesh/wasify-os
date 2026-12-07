@@ -1,0 +1,3 @@
+# Wasify OS defaults for every k3s node. cloud-init writes the rest to /etc/rancher/k3s/config.yaml
+# (role, token, the first server's address). Later files in this folder override this one.
+selinux: true

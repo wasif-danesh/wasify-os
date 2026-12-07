@@ -1,0 +1,29 @@
+# k3s control-plane node (server). Off in the image; cloud-init enables it on control-plane VMs.
+# Adapted from the unit k3s's install script writes.
+[Unit]
+Description=Lightweight Kubernetes (control-plane)
+Documentation=https://k3s.io
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/rancher/k3s/config.yaml
+Conflicts=k3s-agent.service
+
+[Service]
+Type=notify
+EnvironmentFile=-/etc/default/%N
+EnvironmentFile=-/etc/sysconfig/%N
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5s
+ExecStartPre=-/usr/sbin/modprobe br_netfilter
+ExecStartPre=-/usr/sbin/modprobe overlay
+ExecStart=/usr/bin/k3s server
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,47 @@
+# Make the server's qcow2 (the Proxmox template) from the image on GHCR. Run by hand:
+# Actions > disk > Run workflow. The qcow2 is kept as a workflow artifact for 7 days.
+name: disk
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to make the disk from"
+        default: latest
+
+jobs:
+  server-qcow2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/wasify-os-server:${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # image-builder runs as root and reads root's container storage
+      - name: Pull the image
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo podman pull "$IMAGE"
+
+      - name: Make the qcow2
+        run: |
+          mkdir -p output
+          sudo podman run --rm --privileged --pull=newer \
+            --security-opt label=type:unconfined_t \
+            -v ./output:/output \
+            -v ./disk/server.toml:/config.toml:ro \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type qcow2 --rootfs xfs "$IMAGE"
+          sudo chown -R "$(id -u)" output
+          ls -lh output/qcow2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasify-os-server-qcow2-${{ inputs.tag }}
+          path: output/qcow2/disk.qcow2
+          retention-days: 7

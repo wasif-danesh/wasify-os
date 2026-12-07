@@ -1,0 +1,7 @@
+# image-builder settings for the server's qcow2 (the Proxmox template).
+# No user or key here: cloud-init gives each VM its user and SSH key (phase 2).
+
+# The root filesystem at least this big; Proxmox can grow the disk later (k3s images live in /var).
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "20 GiB"
