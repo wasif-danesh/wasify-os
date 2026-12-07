@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# k3s, pinned (version.env), in /usr/bin; its SELinux policy; units for both roles, both off.
+# k3s, pinned (version.conf), in /usr/bin; its SELinux policy; units for both roles, both off.
 # cloud-init turns on the one this VM needs (k3s.service or k3s-agent.service) in phase 2.
 set -euo pipefail
 here="$WASIFY_CTX/features/k3s"
-. "$here/version.env"
+. "$here/version.conf"
 
 case "${TARGETARCH:-amd64}" in
   amd64) bin=k3s;       sum="$K3S_SHA256_AMD64" ;;
