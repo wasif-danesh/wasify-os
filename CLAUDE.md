@@ -66,6 +66,7 @@ Containerfile.server        FROM ucore-minimal, runs build/apply-features.sh ser
 build/apply-features.sh     copies each listed feature's files/ and runs its build.sh
 images/                     desktop.features, server.features (one feature name per line)
 features/<name>/            README.md, build.sh (optional), files/ (optional)
+branding/                   logo SVGs, wallpapers, login and boot backgrounds; README says where each came from
 disk/                       desktop.toml (image-builder: user, SSH key), server.bu (Butane:
                             user, SSH key, auto-rebase to our image)
 .github/workflows/          build, lint, push to GHCR; sign (phase 4)

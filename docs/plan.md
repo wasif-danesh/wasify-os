@@ -184,7 +184,7 @@ Answer inline with the date.
 |---|---|---|---|
 | Q1 | Hypervisor on the Intel Mac: UTM (QEMU, opens qcow2 directly), VMware Fusion or VirtualBox? | UTM | Disk images, `vm-guest` |
 | Q2 | ~~Does the server VM also run on the Intel Mac? How much RAM?~~ | **Answered 2026-12-07:** both VMs on the Intel Mac, which has 32 GB | Phases 2 and 3 |
-| Q3 | Name and art: "Wasify OS" with placeholder wallpaper and logo until you have files? | Yes | `branding` |
+| Q3 | ~~Name and art?~~ | **Answered 2026-12-07:** "Wasify OS"; a "Wasify OS" wordmark and lockup (the W tile + the name, Inter) on the boot and login screens and in About, the Wasify AI "W" as the small icon (SVG), and wallpapers, login and boot backgrounds made with GPT Image 2.6 in the Wasify AI app, in `branding/` (see its README) | `branding` |
 | Q4 | Are the `wasify-ai` images on GHCR public or private? (**Answered in part 2026-12-07:** the `wasify-os` repo is public, so its images are too.) | A pull token for private `wasify-ai` images | Server |
 | Q5 | ~~Server base: uCore or Fedora bootc?~~ | **Answered 2026-12-07:** uCore preferred, Fedora bootc as the fallback (D5) | Server image |
 | Q6 | Desktop Flatpaks for v1: LibreOffice and VLC enough? | LibreOffice, VLC | `flatpaks` |
