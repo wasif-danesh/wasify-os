@@ -72,6 +72,15 @@ first boot; the ones marked `subnet_router = true` carry the LAN. For VMs alread
 Then the kubeconfig (`tofu output -raw kubeconfig_command` prints the command) and
 `KUBECONFIG=~/.kube/wasify-os.yaml kubectl get nodes`.
 
+## Rebuilding
+
+Never `tofu destroy` on its own: the two storages (`local` on every node, pve01's `hdd`) are
+`prevent_destroy`, so it stops with an error. To rebuild the cluster: `just rebuild` (`infra/rebuild.sh`).
+It takes a backup, asks, logs the nodes out of the tailnet, destroys only the six VMs
+(`-target`), applies again, forgets the old SSH host keys, writes the kubeconfig (0600, context `wasify-os`),
+rolls the newest image, runs `just cluster` and restores the backup. `just rebuild --dry-run` changes nothing.
+Run it on the home network: the old nodes carry the LAN on the tailnet until they go.
+
 ## How changes behave
 
 - **New image releases** do not rebuild VMs (`ignore_changes` on the imported disk). Running

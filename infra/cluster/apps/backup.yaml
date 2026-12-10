@@ -1,0 +1,117 @@
+# The nightly backup of Wasify AI's data: the Postgres database (accounts, chats, creations, settings
+# made in Admin) and the media bucket in SeaweedFS (pictures, sounds, videos). restic encrypts and
+# de-duplicates them into a repository on pve03's SSD, over SFTP as a user that can do nothing else
+# (infra/backup-target.sh). Monitoring's history is not kept: it is rebuilt from scratch.
+#
+# Secrets (infra/secrets.sh): backup/restic (RESTIC_PASSWORD, PGPASSWORD, STORAGE_ACCESS_KEY,
+# STORAGE_SECRET_KEY) and backup/restic-ssh (id_ed25519, known_hosts).
+# Run one now: kubectl -n backup create job --from=cronjob/backup backup-now
+# Restore, or check a restore without touching the app: infra/restore.sh (just restore).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: backup
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-scripts
+  namespace: backup
+data:
+  dump.sh: |
+    set -eu
+    mkdir -p /work/postgres
+    # custom format: pg_restore can restore it into a new or an existing database
+    pg_dump -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -Fc --no-owner -f /work/postgres/wasifyai.dump.tmp
+    mv /work/postgres/wasifyai.dump.tmp /work/postgres/wasifyai.dump
+    ls -l /work/postgres
+  media.sh: |
+    set -eu
+    mkdir -p /work/media
+    # no pipe straight into tail: rclone's exit code must fail the job
+    rclone copy "store:$BUCKET" /work/media --fast-list --stats-one-line --stats=0 -v >/tmp/rclone.log 2>&1 || { cat /tmp/rclone.log; exit 1; }
+    tail -3 /tmp/rclone.log
+    echo "media: $(find /work/media -type f | wc -l) files"
+  restic.sh: |
+    set -eu
+    # restic runs ssh itself: the key and pve03's host key come from the Secret, and an unknown host
+    # key stops the backup instead of being trusted.
+    set -- -o sftp.command="ssh -i /ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes wasify-backup@192.168.1.12 -s sftp"
+    restic "$@" cat config >/dev/null 2>&1 || restic "$@" init
+    restic "$@" backup /work --host wasify-os --tag nightly
+    restic "$@" forget --host wasify-os --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+    restic "$@" check
+    restic "$@" snapshots --compact --latest 3
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: backup
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 7200
+      ttlSecondsAfterFinished: 604800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          initContainers:
+            - name: postgres
+              image: docker.io/pgvector/pgvector:pg16 # the server's own image, so pg_dump matches it
+              command: [sh, /scripts/dump.sh]
+              env:
+                - { name: PGHOST, value: wasifyai-postgres.wasifyai }
+                - { name: PGUSER, value: wasifyai }
+                - { name: PGDATABASE, value: wasifyai }
+                - { name: PGPASSWORD, valueFrom: { secretKeyRef: { name: restic, key: PGPASSWORD } } }
+              volumeMounts: &mounts
+                - { name: work, mountPath: /work }
+                - { name: scripts, mountPath: /scripts }
+              securityContext: &secure { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] }, runAsUser: 999, runAsGroup: 999 }
+            - name: media
+              image: docker.io/rclone/rclone:1.76.1
+              command: [sh, /scripts/media.sh]
+              env:
+                - { name: BUCKET, value: wasifyai }
+                - { name: RCLONE_CONFIG_STORE_TYPE, value: s3 }
+                - { name: RCLONE_CONFIG_STORE_PROVIDER, value: SeaweedFS }
+                - { name: RCLONE_CONFIG_STORE_ENDPOINT, value: http://wasifyai-storage.wasifyai:8333 }
+                - { name: RCLONE_CONFIG_STORE_ACCESS_KEY_ID, valueFrom: { secretKeyRef: { name: restic, key: STORAGE_ACCESS_KEY } } }
+                - { name: RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY, valueFrom: { secretKeyRef: { name: restic, key: STORAGE_SECRET_KEY } } }
+                - { name: RCLONE_CONFIG_DIR, value: /tmp }
+                - { name: HOME, value: /tmp }
+              volumeMounts: *mounts
+              securityContext: *secure
+          containers:
+            - name: restic
+              image: docker.io/restic/restic:0.20.0
+              command: [sh, /scripts/restic.sh]
+              env:
+                - { name: RESTIC_REPOSITORY, value: "sftp:wasify-backup@192.168.1.12:/restic" }
+                - name: RESTIC_PASSWORD
+                  valueFrom: { secretKeyRef: { name: restic, key: RESTIC_PASSWORD } }
+                - { name: RESTIC_CACHE_DIR, value: /cache }
+                - { name: HOME, value: /cache }
+              volumeMounts:
+                - { name: work, mountPath: /work, readOnly: true }
+                - { name: scripts, mountPath: /scripts }
+                - { name: cache, mountPath: /cache }
+                - { name: ssh, mountPath: /ssh, readOnly: true }
+              # root in the container (no capabilities): ssh needs a user that exists in /etc/passwd
+              # and refuses a key file it does not own
+              securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] }, runAsUser: 0 }
+          volumes:
+            - { name: work, emptyDir: {} }
+            - { name: cache, emptyDir: {} }
+            - { name: scripts, configMap: { name: backup-scripts } }
+            - name: ssh
+              secret: { secretName: restic-ssh, defaultMode: 0400 }
+          securityContext: { seccompProfile: { type: RuntimeDefault } } # no fsGroup: it would make the key group-readable, and ssh refuses that

@@ -25,7 +25,7 @@ a snapshot.
 |---|---|---|---|---|---|---|---|
 | pve01 | 192.168.1.10 | Intel i7-4770 (2013) | 8 | 31 GB | 128 GB ORICO SSD | 54 GB | also 2 x 2 TB HDD, unused (old TrueNAS ZFS on them, not wiped) |
 | pve02 | 192.168.1.11 | Intel i7-6700 (2015) | 8 | 62.7 GB | 256 GB SK hynix SSD | 141 GB | biggest node |
-| pve03 | 192.168.1.12 | Intel N100 | 4 | 11.4 GB | 512 GB SSD | 349 GB | |
+| pve03 | 192.168.1.12 | Intel N100 | 4 | 11.4 GB | 512 GB SSD | 349 GB | holds the backups: `/srv/wasify-backup` on its root disk, SFTP-only user `wasify-backup` (2026-12-10) |
 | pve04 | 192.168.1.13 | Intel N100 | 4 | 11.4 GB | 512 GB SSD | 349 GB | |
 | pve06 | 192.168.1.15 | Intel N95 | 4 | 7.5 GB | 256 GB SSD | 142 GB | below the 12 GB the plan assumed |
 | pve07 | 192.168.1.16 | AMD Ryzen 5 3550H | 8 | 12.6 GB | 512 GB NVMe | 349 GB | |

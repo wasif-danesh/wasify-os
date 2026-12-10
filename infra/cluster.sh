@@ -2,7 +2,7 @@
 # Everything the k3s cluster runs, in order, with nothing typed by hand:
 #   1. infra/cluster: Argo CD (pinned) and the local-path-hdd StorageClass
 #   2. the Secrets, from ~/.config/wasify-os/cluster.env (infra/secrets.sh)
-#   3. infra/cluster/apps: monitoring (Prometheus, Grafana, Loki, Tempo), pve-exporter, Headlamp;
+#   3. infra/cluster/apps: monitoring (Prometheus, Grafana, Loki, Tempo), pve-exporter, Headlamp, the nightly backup;
 #      then Headlamp's sign-in token is copied into the file (secrets.sh again)
 #   4. the Argo CD Application for Wasify AI web (infra/cluster/wasifyai-app.yaml), which then
 #      deploys the app from the wasify-ai repo

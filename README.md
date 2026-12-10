@@ -129,8 +129,10 @@ sudo bootc rollback         # go back to the previous image
 
 On the cluster, `just roll` updates the nodes one at a time (drain, upgrade, reboot, uncordon).
 `just cluster` puts Argo CD, the Secrets (from a private file on the Mac, never the repo), monitoring
-(Prometheus, Grafana, Loki, Tempo), Headlamp (a read-only web view of the cluster) and the Wasify AI
-Argo CD app onto a new or rebuilt cluster in one go.
+(Prometheus, Grafana, Loki, Tempo), Headlamp (a read-only web view of the cluster), a nightly encrypted backup of the app's data to another
+Proxmox node (restic; `just restore` checks it) and the Wasify AI
+Argo CD app onto a new or rebuilt cluster in one go. `just rebuild` remakes the six VMs from nothing with the
+app's data kept: a backup, OpenTofu, the newest image, `just cluster`, then the restore.
 
 ## Roadmap
 

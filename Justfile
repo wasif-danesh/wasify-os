@@ -49,3 +49,15 @@ tailscale *nodes:
 # only the Secrets, from ~/.config/wasify-os/cluster.env (restarts what reads one that changed)
 secrets:
     infra/secrets.sh
+
+# the backups' place on pve03: an SFTP-only user and folder, and the job's key on this Mac (once)
+backup-target:
+    infra/backup-target.sh
+
+# check the latest backup restores (changes nothing); --apply SNAPSHOT puts it back; --list
+restore *args:
+    infra/restore.sh {{args}}
+
+# rebuild the six VMs from nothing and restore the app's data (asks first); --dry-run changes nothing
+rebuild *args:
+    infra/rebuild.sh {{args}}

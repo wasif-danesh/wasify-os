@@ -27,7 +27,7 @@ yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster i
 Phase 3 done (2026-12-10): Wasify AI web answers a chat on the LAN and through Tailscale; `just cluster` puts everything back
 on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
 Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
-Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Tailscale (2026-12-10): every node on the tailnet, cp-1 and cp-2 carry the LAN (`just tailscale`). Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Tailscale (2026-12-10): every node on the tailnet, cp-1 and cp-2 carry the LAN (`just tailscale`). Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one). `just rebuild` remakes the VMs and restores (2026-12-10; dry-run only so far). Never a plain `tofu destroy`: the storages are `prevent_destroy`. Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -93,9 +93,12 @@ infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs wi
 Justfile                    local commands
 infra/roll.sh               `just roll`: update the k3s nodes one at a time
 infra/cluster/              kustomization: Argo CD (pinned), the local-path-hdd StorageClass; wasifyai-app.yaml (the Argo CD Application)
-infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp
+infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp; backup.yaml (the nightly restic CronJob)
 infra/cluster.sh            `just cluster`: infra/cluster, the Secrets, infra/cluster/apps, then the Wasify AI Application
 infra/tailscale.sh          `just tailscale`: the nodes on the tailnet; the routers are `subnet_router = true` in infra/proxmox/main.tf
+infra/backup-target.sh      `just backup-target`: the SFTP-only user and folder on pve03 that the backups go to
+infra/rebuild.sh            `just rebuild`: back up, destroy and remake the six VMs, `just roll`, `just cluster`, restore
+infra/restore.sh            `just restore`: check a backup restores (default) or put it back (--apply)
 infra/secrets.sh            `just secrets`: the cluster's Secrets from ~/.config/wasify-os/cluster.env (0600, never in the repo)
 docs/plan.md                the plan
 docs/homelab.md             the Proxmox inventory (phase 0)
@@ -115,6 +118,9 @@ just roll --check           # which k3s nodes have a newer image
 just roll [node ...]        # update them one at a time: drain, bootc upgrade, reboot, uncordon
 just cluster                # all of it: Argo CD, the StorageClass, the Secrets, monitoring and Wasify AI (after a rebuild)
 just tailscale [node ...]   # put running nodes on the tailnet (key in ~/.config/wasify-os/tofu.env); cp-1, cp-2 carry the LAN
+just rebuild [--dry-run] [--snapshot ID]  # the six VMs from nothing, data kept (asks; on the home network)
+just backup-target          # once: the backups' SFTP-only user and folder on pve03, and the job's key here
+just restore [--apply|--list] [SNAPSHOT]  # check the latest backup restores (changes nothing); --apply puts it back
 just secrets                # only the Secrets, from ~/.config/wasify-os/cluster.env; restarts what reads a changed one
 ```
 
@@ -127,6 +133,8 @@ Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK).
 OpenTofu: `source ~/.config/wasify-os/tofu.env && cd infra/proxmox && tofu plan && tofu apply`
 (needs root SSH keys on the nodes and the cluster CA trusted; see `infra/proxmox/README.md`).
 The cluster: `KUBECONFIG=~/.kube/wasify-os.yaml kubectl get nodes`; VMs: `ssh wasify@192.168.1.20`.
+Backups: restic repository `sftp:wasify-backup@192.168.1.12:/restic` (pve03, `/srv/wasify-backup`); its password is
+RESTIC_PASSWORD in `cluster.env`, and without it no backup can be read. A run now: `kubectl -n backup create job --from=cronjob/backup backup-now`.
 Grafana: http://grafana.192.168.1.20.nip.io, user admin, password: the value of GRAFANA_ADMIN_PASSWORD in `cluster.env`.
 Headlamp: http://headlamp.192.168.1.20.nip.io, sign in with the value of HEADLAMP_TOKEN in `cluster.env` (read-only:
 the built-in `view` role; no Secrets, exec or changes; Headlamp's own service account has no role).

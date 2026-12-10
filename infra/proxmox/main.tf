@@ -44,6 +44,12 @@ resource "proxmox_storage_directory" "local" {
   path    = "/var/lib/vz"
   content = ["backup", "images", "import", "iso", "snippets", "vztmpl"]
   shared  = false
+
+  # Every node's own storage: a plain `tofu destroy` must stop here, never remove it.
+  # To rebuild the VMs only: just rebuild (infra/rebuild.sh).
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # pve01's two 2 TB HDDs, made by hand on 2026-12-07 (docs/homelab.md).
@@ -58,6 +64,11 @@ resource "proxmox_storage_lvmthin" "hdd" {
   thin_pool    = "data"
   content      = ["images", "rootdir"]
   nodes        = ["pve01"]
+
+  # Holds the cluster's data disk (wasify-w-2). Never removed by OpenTofu.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # --- The server disk image, downloaded by each node from the GitHub release ----------------------

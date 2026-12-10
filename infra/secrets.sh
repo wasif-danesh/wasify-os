@@ -5,6 +5,8 @@
 #   monitoring/grafana-admin    Grafana's admin login (user admin)
 #   monitoring/pve-exporter     the read-only Proxmox API token for prometheus-pve-exporter
 #   monitoring/pve-ca           ConfigMap: the Proxmox cluster CA, so the exporter checks TLS
+#   backup/restic               the nightly backup: restic's password, the database and storage logins
+#   backup/restic-ssh           its SFTP key and pve03's host key (made by infra/backup-target.sh)
 # and the other way round: Headlamp's read-only sign-in token, which Kubernetes makes, is copied
 # into the file as HEADLAMP_TOKEN (kept up to date on every run once Headlamp is there).
 #
@@ -28,7 +30,7 @@ PVE_CA="${PVE_CA:-$HOME/.config/wasify-os/pve-root-ca.pem}"
 
 # Made here when missing (make_value says how).
 generated_keys=(API_AUTH_SECRET AUTH_SECRET LITELLM_API_KEY LITELLM_SALT_KEY MEDIA_SECRETS_KEY
-  POSTGRES_PASSWORD STORAGE_SECRET_KEY GRAFANA_ADMIN_PASSWORD)
+  POSTGRES_PASSWORD STORAGE_SECRET_KEY GRAFANA_ADMIN_PASSWORD RESTIC_PASSWORD)
 # Must come from you (a provider's console, the GitHub OAuth app).
 outside_keys=(ANTHROPIC_API_KEY AUTH_GITHUB_ID AUTH_GITHUB_SECRET ADMIN_EMAILS)
 # The keys of wasifyai-secrets (ADMIN_EMAILS goes on the Argo CD Application instead).
@@ -40,6 +42,7 @@ make_value() {
     LITELLM_API_KEY) echo "sk-$(openssl rand -hex 24)" ;;         # LiteLLM wants sk-
     MEDIA_SECRETS_KEY) openssl rand -base64 32 | tr '+/' '-_' ;;   # a Fernet key
     POSTGRES_PASSWORD | STORAGE_SECRET_KEY | GRAFANA_ADMIN_PASSWORD) openssl rand -hex 24 ;;
+    RESTIC_PASSWORD) openssl rand -hex 32 ;; # losing it loses every backup: keep a copy off this Mac
     *) openssl rand -hex 32 ;;
   esac
 }
@@ -125,6 +128,23 @@ fi
 if [ -r "$PVE_CA" ]; then
   kubectl -n monitoring create configmap pve-ca --from-file=ca.pem="$PVE_CA" --dry-run=client -o yaml |
     apply monitoring configmap/pve-ca pve-exporter
+fi
+
+# The nightly backup (infra/cluster/apps/backup.yaml). The storage access key is the chart's
+# storage.accessKey (an id, not a secret). Skipped until infra/backup-target.sh has made the key.
+BACKUP_KEY="${BACKUP_KEY:-$(dirname "$ENV_FILE")/backup_ed25519}"
+BACKUP_KNOWN="${BACKUP_KNOWN:-$(dirname "$ENV_FILE")/backup_known_hosts}"
+if [ -r "$BACKUP_KEY" ] && [ -r "$BACKUP_KNOWN" ]; then
+  ensure_namespace backup
+  { value_line RESTIC_PASSWORD RESTIC_PASSWORD; value_line POSTGRES_PASSWORD PGPASSWORD
+    echo "STORAGE_ACCESS_KEY=wasifyai"; value_line STORAGE_SECRET_KEY STORAGE_SECRET_KEY; } |
+    kubectl -n backup create secret generic restic --from-env-file=/dev/stdin --dry-run=client -o yaml |
+    apply backup secret/restic none
+  kubectl -n backup create secret generic restic-ssh --from-file=id_ed25519="$BACKUP_KEY" \
+    --from-file=known_hosts="$BACKUP_KNOWN" --dry-run=client -o yaml |
+    apply backup secret/restic-ssh none
+else
+  echo "backup/secret/restic: skipped (run infra/backup-target.sh first)"
 fi
 
 # Headlamp's sign-in token (infra/cluster/apps/headlamp.yaml): Kubernetes makes it; keep a copy in
