@@ -1,0 +1,67 @@
+# Headlamp: a web view of the cluster (pods, logs, events, workloads) at
+# http://headlamp.192.168.1.20.nip.io, for the LAN and the tailnet, so the cluster can be looked at
+# from a phone. Read-only: you sign in with the token of the headlamp-viewer service account,
+# bound to Kubernetes' built-in `view` role (no Secrets, no exec, no changes). infra/secrets.sh
+# copies that token into ~/.config/wasify-os/cluster.env as HEADLAMP_TOKEN.
+# Headlamp's own service account gets no role (the chart's default would be cluster-admin).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: headlamp
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: headlamp-viewer
+  namespace: headlamp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: headlamp-viewer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: headlamp-viewer
+    namespace: headlamp
+---
+# A long-lived token for the sign-in; Kubernetes fills it in. Delete the Secret to get a new one.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: headlamp-viewer-token
+  namespace: headlamp
+  annotations:
+    kubernetes.io/service-account.name: headlamp-viewer
+type: kubernetes.io/service-account-token
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: headlamp
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: headlamp
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+  source:
+    repoURL: https://kubernetes-sigs.github.io/headlamp/
+    chart: headlamp
+    targetRevision: 0.46.0
+    helm:
+      releaseName: headlamp
+      valuesObject:
+        clusterRoleBinding:
+          create: false
+        ingress:
+          enabled: true
+          ingressClassName: traefik
+          hosts:
+            - host: headlamp.192.168.1.20.nip.io
+              paths: [{ path: /, type: Prefix }]

@@ -1,0 +1,174 @@
+# The monitoring stack of ADR-0048 (wasify-ai), as Argo CD Applications instead of
+# wasify-ai/scripts/monitoring-up.sh, so `just cluster` brings it back after a rebuild. The chart
+# versions and the base values are the ones that script uses; the home lab adds, inline below:
+# volumes on pve01's hard disks (local-path-hdd), longer keeping, Grafana on
+# grafana.192.168.1.20.nip.io, the Proxmox dashboard and the pve-exporter scrape. Alerts show in
+# Grafana and Alertmanager but are sent nowhere (no Telegram here).
+# Secrets (grafana-admin, pve-exporter) come from infra/secrets.sh, never from a repo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    # the stack's CRDs are too big for client-side apply's annotation
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+  sources:
+    - repoURL: https://github.com/wasif-danesh/wasify-ai.git
+      targetRevision: main
+      ref: wasifyai
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 92.3.0
+      helm:
+        releaseName: monitoring
+        valueFiles:
+          - $wasifyai/deploy/monitoring/kube-prometheus-stack.values.yaml
+        valuesObject:
+          prometheus:
+            prometheusSpec:
+              retention: 30d
+              retentionSize: 45GB
+              resources:
+                limits: { memory: 3Gi }
+              storageSpec:
+                volumeClaimTemplate:
+                  spec:
+                    storageClassName: local-path-hdd
+                    resources: { requests: { storage: 50Gi } }
+              # The Proxmox cluster through pve-exporter (pve-exporter.yaml): one target is enough,
+              # any node answers for the whole cluster.
+              additionalScrapeConfigs:
+                - job_name: pve
+                  metrics_path: /pve
+                  params:
+                    module: [default]
+                    cluster: ["1"]
+                    node: ["1"]
+                  static_configs:
+                    - targets: [192.168.1.10]
+                  relabel_configs:
+                    - { source_labels: [__address__], target_label: __param_target }
+                    - { source_labels: [__param_target], target_label: instance }
+                    - { target_label: __address__, replacement: pve-exporter.monitoring:9221 }
+          alertmanager:
+            alertmanagerSpec:
+              # No Telegram in the home lab: the chart's own config, routed nowhere
+              configSecret: ""
+              secrets: []
+            config:
+              global: { resolve_timeout: 5m }
+              route: { receiver: "null", group_by: [alertname] }
+              receivers: [{ name: "null" }]
+              inhibit_rules: []
+          grafana:
+            ingress:
+              enabled: true
+              ingressClassName: traefik
+              hosts: [grafana.192.168.1.20.nip.io]
+            grafana.ini:
+              server: { root_url: http://grafana.192.168.1.20.nip.io }
+            persistence:             # dashboards made in the UI survive a restart
+              enabled: true
+              storageClassName: local-path-hdd
+              size: 5Gi
+            dashboardProviders:
+              dashboardproviders.yaml:
+                apiVersion: 1
+                providers:
+                  - name: homelab
+                    folder: Home lab
+                    type: file
+                    options: { path: /var/lib/grafana/dashboards/homelab }
+            dashboards:
+              homelab:
+                proxmox:             # "Proxmox via Prometheus" on grafana.com
+                  gnetId: 10347
+                  revision: 5
+                  datasource: Prometheus
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+  sources:
+    - repoURL: https://github.com/wasif-danesh/wasify-ai.git
+      targetRevision: main
+      ref: wasifyai
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki-stack
+      targetRevision: 2.10.3
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $wasifyai/deploy/monitoring/loki-stack.values.yaml
+        valuesObject:
+          loki:
+            persistence:
+              storageClassName: local-path-hdd
+              size: 50Gi
+            config:
+              table_manager:
+                retention_period: 720h   # 30 days
+          # kube-prometheus-stack's Grafana already has Loki as a data source; the chart's own
+          # copy is marked default too, and Grafana 13 refuses to start with two defaults.
+          grafana:
+            sidecar:
+              datasources: { enabled: false }
+          promtail:
+            # SELinux on Wasify OS: the plain container type may not write promtail's positions
+            # file in /run/promtail (container_var_run_t). container-selinux's log reader type is
+            # made for log collectors: it reads /var/log/pods and keeps its own state, nothing more.
+            podSecurityContext:
+              seLinuxOptions: { type: container_logreader_t }
+            # The positions file (how far each log was read) in the pod's own volume instead of
+            # the host's /run, which SELinux keeps from containers. A new pod reads the logs again
+            # from the start; Loki drops lines it already has.
+            defaultVolumes:
+              - { name: run, emptyDir: {} }
+              - { name: containers, hostPath: { path: /var/lib/docker/containers } }
+              - { name: pods, hostPath: { path: /var/log/pods } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tempo
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+  sources:
+    - repoURL: https://github.com/wasif-danesh/wasify-ai.git
+      targetRevision: main
+      ref: wasifyai
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: tempo
+      targetRevision: 1.24.4
+      helm:
+        releaseName: tempo
+        valueFiles:
+          - $wasifyai/deploy/monitoring/tempo.values.yaml
+        valuesObject:
+          persistence:
+            storageClassName: local-path-hdd
+            size: 20Gi

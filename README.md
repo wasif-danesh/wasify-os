@@ -127,6 +127,9 @@ sudo bootc rollback         # go back to the previous image
 ```
 
 On the cluster, `just roll` updates the nodes one at a time (drain, upgrade, reboot, uncordon).
+`just cluster` puts Argo CD, the Secrets (from a private file on the Mac, never the repo), monitoring
+(Prometheus, Grafana, Loki, Tempo), Headlamp (a read-only web view of the cluster) and the Wasify AI
+Argo CD app onto a new or rebuilt cluster in one go.
 
 ## Roadmap
 

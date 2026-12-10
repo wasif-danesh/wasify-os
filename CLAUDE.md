@@ -24,7 +24,10 @@ SSH.
 yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster is cleaned and inventoried
 (`docs/homelab.md`); `tofu apply` made the 6 VMs and all 6 k3s nodes are Ready (kubeconfig at
 `~/.kube/wasify-os.yaml` on the Mac); `just roll` rolled a new image through all 6. Phase 2 done.
-Next: phase 3, Wasify AI on the cluster (work in `wasify-ai`). The plan, phases and open questions are in `docs/plan.md`.
+Phase 3 under way (2026-12-08): Wasify AI web answers a chat on the LAN; `just cluster` puts everything back
+on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
+Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Left: Tailscale. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -89,7 +92,10 @@ infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs wi
 .github/workflows/          build, lint, push to GHCR; disk images on demand; sign (phase 5)
 Justfile                    local commands
 infra/roll.sh               `just roll`: update the k3s nodes one at a time
-infra/cluster/              kustomization: Argo CD (pinned) and the local-path-hdd StorageClass (`just cluster`)
+infra/cluster/              kustomization: Argo CD (pinned), the local-path-hdd StorageClass; wasifyai-app.yaml (the Argo CD Application)
+infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp
+infra/cluster.sh            `just cluster`: infra/cluster, the Secrets, infra/cluster/apps, then the Wasify AI Application
+infra/secrets.sh            `just secrets`: the cluster's Secrets from ~/.config/wasify-os/cluster.env (0600, never in the repo)
 docs/plan.md                the plan
 docs/homelab.md             the Proxmox inventory (phase 0)
 README.md                   overview for visitors; keep its features, layout and commands in step
@@ -106,7 +112,8 @@ just check server           # os-release, features and k3s version of the local 
 just disk server            # qcow2 into output/ (needs a rootful Podman machine)
 just roll --check           # which k3s nodes have a newer image
 just roll [node ...]        # update them one at a time: drain, bootc upgrade, reboot, uncordon
-just cluster                # Argo CD and the local-path-hdd StorageClass onto the cluster
+just cluster                # all of it: Argo CD, the StorageClass, the Secrets, monitoring and Wasify AI (after a rebuild)
+just secrets                # only the Secrets, from ~/.config/wasify-os/cluster.env; restarts what reads a changed one
 ```
 
 CI: `.github/workflows/build.yml` (build, lint, push on main; build only on pull requests;
@@ -118,6 +125,11 @@ Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK).
 OpenTofu: `source ~/.config/wasify-os/tofu.env && cd infra/proxmox && tofu plan && tofu apply`
 (needs root SSH keys on the nodes and the cluster CA trusted; see `infra/proxmox/README.md`).
 The cluster: `KUBECONFIG=~/.kube/wasify-os.yaml kubectl get nodes`; VMs: `ssh wasify@192.168.1.20`.
+Grafana: http://grafana.192.168.1.20.nip.io, user admin, password: the value of GRAFANA_ADMIN_PASSWORD in `cluster.env`.
+Headlamp: http://headlamp.192.168.1.20.nip.io, sign in with the value of HEADLAMP_TOKEN in `cluster.env` (read-only:
+the built-in `view` role; no Secrets, exec or changes; Headlamp's own service account has no role).
+Monitoring's charts and base values belong to wasify-ai (`deploy/monitoring/`, also used by local dev and the
+cloud): put home-lab differences in `infra/cluster/apps/monitoring.yaml`, never in those files.
 
 A feature's `build.sh` runs with `WASIFY_IMAGE` (server or desktop), `WASIFY_CTX` (the repo,
 read-only) and `TARGETARCH`. Clean up what it leaves in `/var` and `/run`, and add a

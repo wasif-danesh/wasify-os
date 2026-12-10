@@ -1,0 +1,14 @@
+# What the cluster runs besides Wasify AI itself, applied by infra/cluster.sh (just cluster) once
+# Argo CD's CRDs exist and the Secrets are in (infra/secrets.sh):
+#   monitoring.yaml     Argo CD Applications: Prometheus + Alertmanager + Grafana, Loki + Promtail,
+#                       Tempo. Charts and base settings are the wasify-ai repo's
+#                       (deploy/monitoring/*.values.yaml, the same ones local dev and the cloud use);
+#                       only the home lab's differences are here, inline.
+#   pve-exporter.yaml   prometheus-pve-exporter: the Proxmox hosts, VMs and storage in Prometheus
+#   headlamp.yaml       Headlamp, a read-only web view of the cluster (headlamp.192.168.1.20.nip.io)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - monitoring.yaml
+  - pve-exporter.yaml
+  - headlamp.yaml

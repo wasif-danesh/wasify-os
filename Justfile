@@ -38,6 +38,10 @@ disk image:
 roll *args:
     infra/roll.sh {{args}}
 
-# what the k3s cluster needs before apps: Argo CD and the hdd StorageClass (infra/cluster)
+# everything on the k3s cluster: Argo CD, the hdd StorageClass, the Secrets, monitoring and Wasify AI
 cluster:
-    KUBECONFIG="${KUBECONFIG:-$HOME/.kube/wasify-os.yaml}" kubectl apply --server-side -k infra/cluster
+    infra/cluster.sh
+
+# only the Secrets, from ~/.config/wasify-os/cluster.env (restarts what reads one that changed)
+secrets:
+    infra/secrets.sh

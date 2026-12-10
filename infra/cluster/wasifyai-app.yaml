@@ -1,0 +1,35 @@
+# The Argo CD Application for Wasify AI web (the wasify-ai repo's Helm chart, "Staging (home lab)").
+# Not in kustomization.yaml: infra/cluster.sh applies it after the Secret, filling in
+# ADMIN_EMAILS from ~/.config/wasify-os/cluster.env so the address stays out of this public repo.
+# tracing.otlpEndpoint: Tempo from apps/monitoring.yaml (wasify-ai's homelab.yaml turns it off;
+# this parameter wins, so only the home lab changes).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: wasifyai-staging
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/wasif-danesh/wasify-ai.git
+    targetRevision: main
+    path: deploy/helm/wasifyai
+    helm:
+      releaseName: wasifyai
+      valueFiles:
+        - values/staging.yaml
+        - values/cloud/homelab.yaml
+      parameters:
+        - name: auth.adminEmails
+          value: "${ADMIN_EMAILS}"
+        - name: tracing.otlpEndpoint
+          value: http://tempo.monitoring:4318
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wasifyai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

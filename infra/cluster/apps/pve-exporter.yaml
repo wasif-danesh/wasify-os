@@ -1,0 +1,83 @@
+# prometheus-pve-exporter: reads the Proxmox API (CPU, memory, disks, storage, VM state of every
+# node) for Prometheus, which scrapes it as job `pve` (monitoring.yaml). Its read-only token
+# (PVEAuditor) is the Secret pve-exporter and the cluster CA the ConfigMap pve-ca, both put in by
+# infra/secrets.sh from ~/.config/wasify-os; TLS to Proxmox is checked.
+#
+# Python 3.13+ turns on VERIFY_X509_STRICT, which refuses the Proxmox cluster CA (made by
+# pvecm, it has no keyUsage extension). sitecustomize.py below clears only that flag: the chain
+# and the host name are still checked, as Python 3.12 and earlier did. Owner's choice 2026-12-09
+# (the other ways: new Proxmox certificates from a CA with keyUsage, or no TLS check at all).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pve-exporter-python
+  namespace: monitoring
+data:
+  sitecustomize.py: |
+    import ssl
+
+    _flags = ssl.SSLContext.verify_flags
+    ssl.SSLContext.verify_flags = property(
+        _flags.fget, lambda self, value: _flags.fset(self, value & ~ssl.VERIFY_X509_STRICT)
+    )
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pve-exporter
+  namespace: monitoring
+  labels: { app.kubernetes.io/name: pve-exporter }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: pve-exporter }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: pve-exporter }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: pve-exporter
+          image: docker.io/prompve/prometheus-pve-exporter:3.12.0
+          envFrom:
+            - secretRef: { name: pve-exporter }
+          env:
+            - { name: PVE_VERIFY_SSL, value: "true" }
+            - { name: REQUESTS_CA_BUNDLE, value: /etc/pve-ca/ca.pem }
+            - { name: PYTHONPATH, value: /etc/pve-exporter-python }
+          ports:
+            - { name: http, containerPort: 9221 }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+          resources:
+            requests: { cpu: 10m, memory: 48Mi }
+            limits: { memory: 160Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: pve-ca, mountPath: /etc/pve-ca, readOnly: true }
+            - { name: tmp, mountPath: /tmp }   # gunicorn's worker files; the root is read-only
+            - { name: python, mountPath: /etc/pve-exporter-python, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 16Mi }
+        - name: pve-ca
+          configMap: { name: pve-ca }
+        - name: python
+          configMap: { name: pve-exporter-python }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pve-exporter
+  namespace: monitoring
+  labels: { app.kubernetes.io/name: pve-exporter }
+spec:
+  selector: { app.kubernetes.io/name: pve-exporter }
+  ports:
+    - { name: http, port: 9221, targetPort: http }

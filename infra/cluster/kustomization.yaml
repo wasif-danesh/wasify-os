@@ -1,5 +1,6 @@
 # What the k3s cluster needs before any app: Argo CD and a storage class for pve01's hard disks.
-# Apply from the Mac:  kubectl apply --server-side -k infra/cluster   (or: just cluster)
+# Applied by infra/cluster.sh (just cluster), which then adds the Wasify AI Secret and
+# wasifyai-app.yaml (the Argo CD Application; not listed here because it needs the admin email filled in).
 # Apps (Wasify AI web) are deployed by Argo CD from their own repos.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
