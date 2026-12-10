@@ -41,8 +41,8 @@ There is no pve05: the names skip it and `192.168.1.14` does not answer.
 
 Removed 2026-12-10 (owner): VM 101 `tailscale-router-01` (Ubuntu 24.04, the old subnet router on pve01). It had been
 off the tailnet since 2026-05-06 and its login expired 2026-08-08; nobody could sign in to it. The k3s nodes are on
-the tailnet themselves now, and wasify-cp-1 and wasify-cp-2 carry the LAN (`just tailscale`). Its Ubuntu ISO is still
-in pve01's `local` storage.
+the tailnet themselves now, and wasify-cp-1 and wasify-cp-2 carry the LAN (`just tailscale`). Its Ubuntu ISO was deleted
+from pve01's `local` storage the same day.
 
 The cluster is for the k3s VMs only (owner, 2026-12-07).
 

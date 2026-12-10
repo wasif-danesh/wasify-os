@@ -24,10 +24,10 @@ SSH.
 yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster is cleaned and inventoried
 (`docs/homelab.md`); `tofu apply` made the 6 VMs and all 6 k3s nodes are Ready (kubeconfig at
 `~/.kube/wasify-os.yaml` on the Mac); `just roll` rolled a new image through all 6. Phase 2 done.
-Phase 3 under way (2026-12-08): Wasify AI web answers a chat on the LAN; `just cluster` puts everything back
+Phase 3 done (2026-12-10): Wasify AI web answers a chat on the LAN and through Tailscale; `just cluster` puts everything back
 on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
 Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
-Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Tailscale (2026-12-10): every node on the tailnet, cp-1 and cp-2 carry the LAN (`just tailscale`). The plan, phases and open questions are in `docs/plan.md`.
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Tailscale (2026-12-10): every node on the tailnet, cp-1 and cp-2 carry the LAN (`just tailscale`). Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
