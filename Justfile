@@ -42,6 +42,10 @@ roll *args:
 cluster:
     infra/cluster.sh
 
+# put the k3s nodes on the tailnet; two also carry the LAN (key in ~/.config/wasify-os/tofu.env)
+tailscale *nodes:
+    infra/tailscale.sh {{nodes}}
+
 # only the Secrets, from ~/.config/wasify-os/cluster.env (restarts what reads one that changed)
 secrets:
     infra/secrets.sh

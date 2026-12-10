@@ -65,7 +65,9 @@ tofu plan     # read it: nothing existing should be destroyed
 tofu apply
 ```
 
-Optional Tailscale on every node: `export TF_VAR_tailscale_auth_key=tskey-...` before `apply`.
+Tailscale on every node: `TF_VAR_tailscale_auth_key` in `~/.config/wasify-os/tofu.env` (a reusable key tagged
+`tag:wasify-os`; the policy needs `tagOwners` for the tag and `autoApprovers` for `192.168.1.0/24`). New VMs join at
+first boot; the ones marked `subnet_router = true` carry the LAN. For VMs already running: `just tailscale`.
 
 Then the kubeconfig (`tofu output -raw kubeconfig_command` prints the command) and
 `KUBECONFIG=~/.kube/wasify-os.yaml kubectl get nodes`.

@@ -27,7 +27,7 @@ yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster i
 Phase 3 under way (2026-12-08): Wasify AI web answers a chat on the LAN; `just cluster` puts everything back
 on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
 Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
-Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Left: Tailscale. The plan, phases and open questions are in `docs/plan.md`.
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Tailscale (2026-12-10): every node on the tailnet, cp-1 and cp-2 carry the LAN (`just tailscale`). The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -95,6 +95,7 @@ infra/roll.sh               `just roll`: update the k3s nodes one at a time
 infra/cluster/              kustomization: Argo CD (pinned), the local-path-hdd StorageClass; wasifyai-app.yaml (the Argo CD Application)
 infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp
 infra/cluster.sh            `just cluster`: infra/cluster, the Secrets, infra/cluster/apps, then the Wasify AI Application
+infra/tailscale.sh          `just tailscale`: the nodes on the tailnet; the routers are `subnet_router = true` in infra/proxmox/main.tf
 infra/secrets.sh            `just secrets`: the cluster's Secrets from ~/.config/wasify-os/cluster.env (0600, never in the repo)
 docs/plan.md                the plan
 docs/homelab.md             the Proxmox inventory (phase 0)
@@ -113,6 +114,7 @@ just disk server            # qcow2 into output/ (needs a rootful Podman machine
 just roll --check           # which k3s nodes have a newer image
 just roll [node ...]        # update them one at a time: drain, bootc upgrade, reboot, uncordon
 just cluster                # all of it: Argo CD, the StorageClass, the Secrets, monitoring and Wasify AI (after a rebuild)
+just tailscale [node ...]   # put running nodes on the tailnet (key in ~/.config/wasify-os/tofu.env); cp-1, cp-2 carry the LAN
 just secrets                # only the Secrets, from ~/.config/wasify-os/cluster.env; restarts what reads a changed one
 ```
 

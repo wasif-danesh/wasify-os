@@ -41,7 +41,8 @@ Intel Mac
 ```
 
 The server OS holds no app: Wasify AI is deployed onto the cluster and updates there. It is
-reached on the LAN at home and through Tailscale from outside.
+reached on the LAN at home and through Tailscale from outside: every node is on the tailnet, and two of
+them carry the home network (`just tailscale`).
 
 ## Features
 
