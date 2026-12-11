@@ -46,6 +46,10 @@ cluster:
 tailscale *nodes:
     infra/tailscale.sh {{nodes}}
 
+# the tailnet through Tailscale's API (OAuth client in tofu.env): just tailnet check | remove [--offline] NAME...
+tailnet *args:
+    infra/tailnet.sh {{args}}
+
 # only the Secrets, from ~/.config/wasify-os/cluster.env (restarts what reads one that changed)
 secrets:
     infra/secrets.sh

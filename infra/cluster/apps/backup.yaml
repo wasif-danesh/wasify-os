@@ -39,7 +39,7 @@ data:
     set -- -o sftp.command="ssh -i /ssh/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes wasify-backup@192.168.1.12 -s sftp"
     restic "$@" cat config >/dev/null 2>&1 || restic "$@" init
     restic "$@" backup /work --host wasify-os --tag nightly
-    restic "$@" forget --host wasify-os --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+    restic "$@" forget --host wasify-os --keep-within 2d --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
     restic "$@" check
     restic "$@" snapshots --compact --latest 3
 ---

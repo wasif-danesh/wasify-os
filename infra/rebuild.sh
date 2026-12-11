@@ -4,7 +4,9 @@
 #   1. checks: the private files, the home LAN (not Tailscale), Proxmox and the backup place answer
 #   2. a backup now, and its snapshot id (so the data restored is the data just saved)
 #   3. asks: type "rebuild"
-#   4. the nodes leave the tailnet (so the new ones get the same names)
+#   4. with the Tailscale OAuth client in tofu.env (infra/tailnet.sh): a fresh 2-hour auth key for the
+#      new VMs, and the old machines removed from the tailnet once their VMs are gone, so the new ones
+#      get the same names. Without it: tofu.env's key, and the old machines are removed by hand.
 #   5. OpenTofu destroys the six VMs only (the storages are prevent_destroy), then applies again
 #   6. the old SSH host keys are forgotten; the new ones are taken on first contact
 #   7. the kubeconfig: ~/.kube/wasify-os.yaml (0600), context wasify-os
@@ -12,10 +14,11 @@
 #   9. once Wasify AI is up: infra/restore.sh --apply --yes SNAPSHOT, then a look at every address
 #
 # --dry-run stops after step 2's checks and shows what OpenTofu would destroy; nothing changes.
+# --yes skips the typed "rebuild" (when the owner has said yes another way, e.g. to Claude in chat).
 # --snapshot ID restores that snapshot and skips the backup (when the old cluster is already gone).
 # Run it on the home LAN from this Mac: Tailscale's routes go with the old nodes.
 #
-# Usage: infra/rebuild.sh [--dry-run] [--snapshot ID]   (or: just rebuild ...)
+# Usage: infra/rebuild.sh [--dry-run] [--yes] [--snapshot ID]   (or: just rebuild ...)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -25,10 +28,11 @@ TOFU_ENV="$CONFIG/tofu.env"
 SSH_USER="${WASIFY_SSH_USER:-wasify}"
 tofu_dir="$here/proxmox"
 
-dry= snapshot=
+dry= yes= snapshot=
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
+    --yes) yes=1 ;;
     --snapshot) snapshot="${2:?--snapshot needs an id}"; shift ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
@@ -53,13 +57,20 @@ step "Checks"
 for f in "$TOFU_ENV" "$CONFIG/cluster.env" "$CONFIG/backup_ed25519" "$CONFIG/backup_known_hosts"; do
   [ -r "$f" ] || fail "missing $f"
 done
-grep -qE '^(export +)?TF_VAR_tailscale_auth_key=.' "$TOFU_ENV" ||
-  fail "no TF_VAR_tailscale_auth_key in $TOFU_ENV: the new nodes could not join the tailnet"
+tailnet_api=
+if "$here/tailnet.sh" configured; then
+  tailnet_api=1
+  "$here/tailnet.sh" check >/dev/null || fail "the Tailscale OAuth client in $TOFU_ENV does not work"
+  echo "Tailscale OAuth client: works"
+else
+  grep -qE '^(export +)?TF_VAR_tailscale_auth_key=.' "$TOFU_ENV" ||
+    fail "no Tailscale OAuth client nor TF_VAR_tailscale_auth_key in $TOFU_ENV: the new nodes could not join the tailnet"
+fi
 for tool in tofu kubectl ssh python3; do command -v "$tool" >/dev/null || fail "$tool is not installed"; done
 # shellcheck disable=SC1090
 set -a; . "$TOFU_ENV"; set +a
 
-# The old nodes carry the LAN on the tailnet and leave it in step 4: the lab must be reachable
+# The old nodes carry the LAN on the tailnet and go in step 5: the lab must be reachable
 # without Tailscale (this Mac on the home network), even if Tailscale is what routes it now.
 if [ "$(uname)" = Darwin ]; then
   lan_if=$(route -n get default 2>/dev/null | awk '/interface:/ {print $2}')
@@ -111,17 +122,25 @@ fi
 
 echo
 echo "This destroys the six k3s VMs and their disks, builds new ones, and restores snapshot $snapshot."
-printf 'Type rebuild to go on: '
-read -r answer
-[ "$answer" = rebuild ] || { echo "Stopped; nothing changed."; exit 1; }
+if [ -z "$yes" ]; then
+  printf 'Type rebuild to go on: '
+  read -r answer
+  [ "$answer" = rebuild ] || { echo "Stopped; nothing changed."; exit 1; }
+fi
 
-step "Leaving the tailnet"
-for ip in "${ips[@]}"; do
-  ssh_node "$SSH_USER@$ip" sudo tailscale logout >/dev/null 2>&1 && echo "$ip: logged out" || echo "$ip: not reached (remove it in the Tailscale admin console if it stays listed)"
-done
+if [ -n "$tailnet_api" ]; then
+  step "A new Tailscale auth key"
+  TF_VAR_tailscale_auth_key=$("$here/tailnet.sh" key) || fail "no new auth key; nothing was destroyed"
+  export TF_VAR_tailscale_auth_key
+  echo "made (reusable, tag:wasify-os, 2 hours)"
+fi
 
 step "OpenTofu: destroy the VMs, then make them again"
 (cd "$tofu_dir" && tofu destroy -auto-approve -no-color -compact-warnings "${targets[@]}")
+if [ -n "$tailnet_api" ]; then
+  # The old VMs are gone: their machines go too, so the new ones join under the same names.
+  "$here/tailnet.sh" remove "${names[@]}" || echo "Could not remove the old machines; remove them in the admin console, then run: just tailscale"
+fi
 (cd "$tofu_dir" && tofu apply -auto-approve -no-color -compact-warnings)
 
 step "SSH host keys"
@@ -183,6 +202,8 @@ kubectl -n argocd get applications
 cat <<EOF
 
 Rebuilt and restored snapshot $snapshot.
+$(if [ -z "$tailnet_api" ]; then printf '%s\n' "- Tailscale: the old nodes are still listed (offline) and the new ones joined with -1 names. In the" \
+  "  admin console, remove the six offline wasify-* machines, then run: just tailscale (it renames them)."; fi)
 - Headlamp has a new sign-in token: HEADLAMP_TOKEN in $CONFIG/cluster.env.
 - Freelens and kubectl use $KUBECONFIG as before (context wasify-os).
 - Sign in to the app once to check your chats and creations are there.

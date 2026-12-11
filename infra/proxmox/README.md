@@ -76,10 +76,19 @@ Then the kubeconfig (`tofu output -raw kubeconfig_command` prints the command) a
 
 Never `tofu destroy` on its own: the two storages (`local` on every node, pve01's `hdd`) are
 `prevent_destroy`, so it stops with an error. To rebuild the cluster: `just rebuild` (`infra/rebuild.sh`).
-It takes a backup, asks, logs the nodes out of the tailnet, destroys only the six VMs
+It takes a backup, asks (`--yes` skips that), destroys only the six VMs
 (`-target`), applies again, forgets the old SSH host keys, writes the kubeconfig (0600, context `wasify-os`),
 rolls the newest image, runs `just cluster` and restores the backup. `just rebuild --dry-run` changes nothing.
-Run it on the home network: the old nodes carry the LAN on the tailnet until they go.
+Run it on the home network: the old nodes carry the LAN on the tailnet until they go. With a Tailscale OAuth
+client in `tofu.env` (below) it makes a fresh auth key for the new VMs and removes the old machines from the
+tailnet once their VMs are gone, so the new ones keep the same names. Without one, the old machines stay
+listed (offline) and the new ones get `-1` names: remove the old ones in the admin console, then run
+`just tailscale` (it gives the new ones their names back).
+
+The OAuth client, once: Tailscale admin console > Settings > Trust credentials > new OAuth client, scopes
+Devices: Core (write) and Auth Keys (write), tag `tag:wasify-os`. Put its id and secret in
+`~/.config/wasify-os/tofu.env` as `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET`, then `just tailnet check`.
+It can only remove machines tagged `tag:wasify-os`, and the scripts remove only the six named nodes.
 
 ## How changes behave
 

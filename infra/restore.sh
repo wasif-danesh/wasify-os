@@ -82,7 +82,15 @@ tail -2 /tmp/check.log"
   apply)
     restic_cmd="restic -o sftp.command=\"$restic_ssh\" restore $snapshot --target /restore --exclude-xattr 'security.*'"
     pg_cmd="set -eu
-pg_restore --no-owner --clean --if-exists --single-transaction --exit-on-error -d wasifyai /restore/work/postgres/wasifyai.dump
+# Into a new database first; the live one is swapped out only once that worked. (--clean would
+# leave tables the dump does not know, e.g. ones a newer app version made, and fail on them.)
+dropdb --if-exists restore_new
+createdb restore_new
+pg_restore --no-owner --single-transaction --exit-on-error -d restore_new /restore/work/postgres/wasifyai.dump
+# Renames only touch the catalogue; the drop comes last, so a failed drop leaves the data in place.
+psql -d postgres -v ON_ERROR_STOP=1 -c 'drop database if exists wasifyai_old' \\
+  -c 'alter database wasifyai rename to wasifyai_old' -c 'alter database restore_new rename to wasifyai'
+psql -d postgres -c 'drop database wasifyai_old' || echo 'database: the old copy wasifyai_old is still there; drop it later'
 echo 'database: restored'"
     media_cmd="set -eu
 rclone copy /restore/work/media \"store:\$BUCKET\" --stats-one-line --stats=0 -v >/tmp/copy.log 2>&1 || { cat /tmp/copy.log; exit 1; }
