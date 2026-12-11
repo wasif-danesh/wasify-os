@@ -14,9 +14,8 @@ locals {
   first_server = "192.168.1.20"
 
   vms = {
-    # subnet_router: also carries the LAN (lan_cidr) on the tailnet; two, so one may be down.
-    wasify-cp-1 = { vm_id = 120, node = "pve03", ip = "192.168.1.20", role = "server", cores = 4, memory_gb = 9, disk_gb = 300, subnet_router = true }
-    wasify-cp-2 = { vm_id = 121, node = "pve04", ip = "192.168.1.21", role = "server", cores = 4, memory_gb = 9, disk_gb = 300, subnet_router = true }
+    wasify-cp-1 = { vm_id = 120, node = "pve03", ip = "192.168.1.20", role = "server", cores = 4, memory_gb = 9, disk_gb = 300 }
+    wasify-cp-2 = { vm_id = 121, node = "pve04", ip = "192.168.1.21", role = "server", cores = 4, memory_gb = 9, disk_gb = 300 }
     wasify-cp-3 = { vm_id = 122, node = "pve07", ip = "192.168.1.22", role = "server", cores = 8, memory_gb = 10, disk_gb = 300 }
     wasify-w-1  = { vm_id = 123, node = "pve02", ip = "192.168.1.23", role = "agent", cores = 8, memory_gb = 56, disk_gb = 120 }
     # Stateful apps: a second disk on pve01's hdd store holds k3s local-path volumes.
@@ -25,9 +24,6 @@ locals {
   }
 
   server_ips = [for name, vm in local.vms : vm.ip if vm.role == "server"]
-
-  # The home LAN, reached from outside through the subnet routers on the tailnet (D14).
-  lan_cidr = "192.168.1.0/24"
 }
 
 # --- Storage -----------------------------------------------------------------------------------
@@ -103,17 +99,15 @@ resource "proxmox_virtual_environment_file" "cloud_init" {
   source_raw {
     file_name = "${each.key}.cloud-init.yaml"
     data = templatefile("${path.module}/cloud-init.yaml.tftpl", {
-      hostname         = each.key
-      ip               = each.value.ip
-      role             = each.value.role
-      cluster_init     = each.value.ip == local.first_server
-      first_server     = local.first_server
-      server_ips       = local.server_ips
-      k3s_token        = random_password.k3s_token.result
-      ssh_public_key   = trimspace(file(pathexpand(var.ssh_public_key_file)))
-      data_disk        = lookup(each.value, "data_disk_gb", 0) > 0
-      tailscale_key    = var.tailscale_auth_key
-      tailscale_routes = lookup(each.value, "subnet_router", false) ? local.lan_cidr : ""
+      hostname       = each.key
+      ip             = each.value.ip
+      role           = each.value.role
+      cluster_init   = each.value.ip == local.first_server
+      first_server   = local.first_server
+      server_ips     = local.server_ips
+      k3s_token      = random_password.k3s_token.result
+      ssh_public_key = trimspace(file(pathexpand(var.ssh_public_key_file)))
+      data_disk      = lookup(each.value, "data_disk_gb", 0) > 0
     })
   }
 }

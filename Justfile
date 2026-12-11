@@ -42,13 +42,9 @@ roll *args:
 cluster:
     infra/cluster.sh
 
-# put the k3s nodes on the tailnet; two also carry the LAN (key in ~/.config/wasify-os/tofu.env)
-tailscale *nodes:
-    infra/tailscale.sh {{nodes}}
-
-# the tailnet through Tailscale's API (OAuth client in tofu.env): just tailnet check | remove [--offline] NAME...
-tailnet *args:
-    infra/tailnet.sh {{args}}
+# remote access, an extra: the edge VM carries the LAN on the tailnet: just edge [up | status | down]
+edge *args:
+    infra/edge.sh {{args}}
 
 # only the Secrets, from ~/.config/wasify-os/cluster.env (restarts what reads one that changed)
 secrets:
@@ -62,6 +58,14 @@ backup-target:
 restore *args:
     infra/restore.sh {{args}}
 
-# rebuild the six VMs from nothing and restore the app's data (asks first); --dry-run changes nothing
+# the cluster from nothing, or check it is all there: VMs, newest image, everything on it (safe to rerun)
+up:
+    infra/up.sh
+
+# remove the cluster's VMs, a backup first (asks; --yes, --dry-run, --no-backup)
+down *args:
+    infra/down.sh {{args}}
+
+# down, up, then the backup down took goes back (asks; --yes, --dry-run, --snapshot ID)
 rebuild *args:
     infra/rebuild.sh {{args}}

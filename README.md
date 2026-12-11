@@ -41,8 +41,8 @@ Intel Mac
 ```
 
 The server OS holds no app: Wasify AI is deployed onto the cluster and updates there. It is
-reached on the LAN at home and through Tailscale from outside: every node is on the tailnet, and two of
-them carry the home network (`just tailscale`).
+reached on the LAN at home. Remote access is an extra, apart from the cluster: one small VM, `wasify-edge`,
+is the only machine on the tailnet and carries the home network to it (`just edge`).
 
 ## Features
 
@@ -84,6 +84,9 @@ features/                   one folder per feature
 branding/                   logo, wordmark, wallpapers, login and boot art
 disk/                       image-builder configs for the disk images
 infra/proxmox/              OpenTofu: the 6 server VMs and their cloud-init
+infra/cluster/              what runs on the cluster: Argo CD, monitoring, Headlamp, backups, Wasify AI
+infra/edge/                 OpenTofu: the edge VM, the lab's one machine on the tailnet (remote access)
+infra/*.sh                  the scripts behind just up, down, rebuild, roll, cluster, restore, edge
 .github/workflows/          build, lint, push and sign the images
 Justfile                    local commands
 docs/plan.md                the plan
@@ -105,7 +108,7 @@ VirtualBox).
 CI builds both images on every push to `main` and pushes them with the tags `:latest`,
 `:<git sha>` and `:<YYYYMMDD>`. A daily run rebuilds them on the latest upstream bases.
 
-## Deploying (planned)
+## Deploying
 
 **The server VMs**: run the `disk` workflow (it publishes the qcow2 as a GitHub release), then
 OpenTofu, with a Proxmox API token in the environment. The one-time setup is in
@@ -131,8 +134,30 @@ On the cluster, `just roll` updates the nodes one at a time (drain, upgrade, reb
 `just cluster` puts Argo CD, the Secrets (from a private file on the Mac, never the repo), monitoring
 (Prometheus, Grafana, Loki, Tempo), Headlamp (a read-only web view of the cluster), a nightly encrypted backup of the app's data to another
 Proxmox node (restic; `just restore` checks it) and the Wasify AI
-Argo CD app onto a new or rebuilt cluster in one go. `just rebuild` remakes the six VMs from nothing with the
-app's data kept: a backup, OpenTofu, the newest image, `just cluster`, then the restore.
+Argo CD app onto a new or rebuilt cluster in one go. The cluster comes and goes in three
+commands, with nothing done by hand: `just up` makes it from nothing (VMs, the newest image, everything on it),
+`just down` takes a backup and removes it, and `just rebuild` is down, up, then the backup back. Tailscale is not
+part of any of them: the edge VM has its own OpenTofu state, so the route in from outside stays up through a rebuild.
+
+The commands for the cluster, run from this repo on the Mac (private keys in `~/.config/wasify-os/`):
+
+```bash
+just up                     # the cluster from nothing (an empty Wasify AI), or check it is all there; safe to rerun
+just down                   # a backup, then the six VMs go (asks you to type "down"; --dry-run changes nothing)
+just rebuild                # down, up, then the data back (asks; --yes skips that, --dry-run changes nothing)
+just rebuild --snapshot ID  # the same when the old cluster is already gone: restores that backup
+just roll [--check]         # update the nodes to the newest image, one at a time
+just cluster                # Argo CD, the Secrets, monitoring, Headlamp, backups and Wasify AI
+just restore [--list]       # check the latest backup restores (changes nothing)
+just restore --apply ID     # put a backup back (replaces the live data)
+just edge [status | down]   # remote access: the edge VM on the tailnet (an extra; the commands above never touch it)
+```
+
+A full rebuild takes about an hour:
+
+```bash
+caffeinate -i just rebuild 2>&1 | tee ~/rebuild-$(date +%Y%m%d-%H%M).log
+```
 
 ## Roadmap
 

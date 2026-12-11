@@ -27,9 +27,3 @@ variable "ssh_public_key_file" {
   default     = "~/.ssh/id_ed25519.pub"
 }
 
-variable "tailscale_auth_key" {
-  description = "Tailscale auth key (reusable, tagged tag:wasify-os); when set, every VM joins the tailnet at first boot. Pass with TF_VAR_tailscale_auth_key (in ~/.config/wasify-os/tofu.env)."
-  type        = string
-  default     = ""
-  sensitive   = true
-}

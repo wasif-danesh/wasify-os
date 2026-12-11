@@ -6,7 +6,7 @@ that form a k3s cluster at first boot. Provider: [bpg/proxmox](https://registry.
 | File | What it holds |
 |---|---|
 | `main.tf` | The layout (`local.vms`), the `local` and `hdd` storages, the qcow2 download, cloud-init snippets, the VMs |
-| `cloud-init.yaml.tftpl` | First boot: admin user `wasify`, `/etc/rancher/k3s/config.yaml`, start k3s, the data disk on wasify-w-2, Tailscale (optional) |
+| `cloud-init.yaml.tftpl` | First boot: admin user `wasify`, `/etc/rancher/k3s/config.yaml`, start k3s, the data disk on wasify-w-2 (no Tailscale: remote access is `infra/edge`) |
 | `variables.tf`, `terraform.tfvars` | Settings; `terraform.tfvars` holds no secret |
 | `outputs.tf` | The nodes, and how to fetch the kubeconfig |
 
@@ -58,43 +58,32 @@ It also adds `import` and `snippets` to the `local` storage and takes over the `
 
 ## Apply
 
+Day to day, through `just` (no prompts but one before destroying; nothing to do by hand):
+
 ```bash
-cd infra/proxmox
-tofu init
-tofu plan     # read it: nothing existing should be destroyed
-tofu apply
+just up        # the VMs from nothing, the kubeconfig, the newest image, everything on the cluster; safe to rerun
+just down      # a backup first, then the VMs, their cloud-init files and the k3s token go (type "down")
+just rebuild   # down, up, then the backup down took goes back
 ```
 
-Tailscale on every node: `TF_VAR_tailscale_auth_key` in `~/.config/wasify-os/tofu.env` (a reusable key tagged
-`tag:wasify-os`; the policy needs `tagOwners` for the tag and `autoApprovers` for `192.168.1.0/24`). New VMs join at
-first boot; the ones marked `subnet_router = true` carry the LAN. For VMs already running: `just tailscale`.
-
-Then the kubeconfig (`tofu output -raw kubeconfig_command` prints the command) and
-`KUBECONFIG=~/.kube/wasify-os.yaml kubectl get nodes`.
-
-## Rebuilding
+`--dry-run` on `down` and `rebuild` shows what would be destroyed and changes nothing; `--yes` skips the typed
+answer; `just rebuild --snapshot ID` is for a cluster already gone or broken (no backup, that snapshot back).
+`down` keeps the downloaded image, the storages, the backups on pve03 and the edge VM.
 
 Never `tofu destroy` on its own: the two storages (`local` on every node, pve01's `hdd`) are
-`prevent_destroy`, so it stops with an error. To rebuild the cluster: `just rebuild` (`infra/rebuild.sh`).
-It takes a backup, asks (`--yes` skips that), destroys only the six VMs
-(`-target`), applies again, forgets the old SSH host keys, writes the kubeconfig (0600, context `wasify-os`),
-rolls the newest image, runs `just cluster` and restores the backup. `just rebuild --dry-run` changes nothing.
-Run it on the home network: the old nodes carry the LAN on the tailnet until they go. With a Tailscale OAuth
-client in `tofu.env` (below) it makes a fresh auth key for the new VMs and removes the old machines from the
-tailnet once their VMs are gone, so the new ones keep the same names. Without one, the old machines stay
-listed (offline) and the new ones get `-1` names: remove the old ones in the admin console, then run
-`just tailscale` (it gives the new ones their names back).
+`prevent_destroy`, so it stops with an error. `just down` destroys with `-target` instead.
 
-The OAuth client, once: Tailscale admin console > Settings > Trust credentials > new OAuth client, scopes
-Devices: Core (write) and Auth Keys (write), tag `tag:wasify-os`. Put its id and secret in
-`~/.config/wasify-os/tofu.env` as `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_CLIENT_SECRET`, then `just tailnet check`.
-It can only remove machines tagged `tag:wasify-os`, and the scripts remove only the six named nodes.
+The nodes are not on the tailnet. Remote access is one separate VM, `wasify-edge` (`infra/edge/`,
+`just edge`), which carries the LAN and is never touched by these commands (docs/plan.md D16).
+
+By hand, if ever: `tofu plan` (nothing existing should be destroyed), `tofu apply`, then the kubeconfig
+(`tofu output -raw kubeconfig_command`).
 
 ## How changes behave
 
 - **New image releases** do not rebuild VMs (`ignore_changes` on the imported disk). Running
   nodes update with `bootc upgrade` (`just roll`, one node at a time).
 - **Cloud-init** runs only at first boot; editing the template changes new VMs only.
-- **Secrets** (the k3s token from `random_password`, the Tailscale key) are in the state file and
+- **Secrets** (the k3s token from `random_password`) are in the state file and
   in the snippets under `/var/lib/vz/snippets/` on the nodes (root only). State is git-ignored.
 - **Destroying a VM** needs the owner's yes, naming it (CLAUDE.md rule 5).

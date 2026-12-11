@@ -65,8 +65,3 @@ runcmd:
 %{ else ~}
   - [systemctl, enable, --now, --no-block, k3s-agent.service]
 %{ endif ~}
-%{ if tailscale_key != "" ~}
-  # The key is tagged (tag:wasify-os), so the node's login never expires; infra/tailscale.sh does
-  # the same for nodes made before the key was set.
-  - [tailscale, up, "--auth-key=${tailscale_key}", "--hostname=${hostname}", "--advertise-routes=${tailscale_routes}"]
-%{ endif ~}

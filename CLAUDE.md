@@ -27,7 +27,7 @@ yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster i
 Phase 3 done (2026-12-10): Wasify AI web answers a chat on the LAN and through Tailscale; `just cluster` puts everything back
 on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
 Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
-Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Tailscale (2026-12-10): every node on the tailnet, cp-1 and cp-2 carry the LAN (`just tailscale`). Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one). `just rebuild` remakes the VMs and restores (rehearsed for real 2026-12-10: data back, three faults fixed). With a Tailscale OAuth client in `tofu.env` (`just tailnet check`) it also makes a fresh auth key and removes the old machines from the tailnet; without one they are removed by hand. Never a plain `tofu destroy`: the storages are `prevent_destroy`. Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Remote access (2026-12-11, D16): the nodes are not on the tailnet; one VM, `wasify-edge` (119, 192.168.1.19, pve02, `infra/edge/`, own state), is the only machine on it and carries the LAN (`just edge`); the cluster's commands never touch it. Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one). The cluster's lifecycle is three commands with nothing by hand and no Tailscale: `just up` (from nothing, or check; safe to rerun), `just down` (backup, then the VMs, cloud-init files and k3s token go), `just rebuild` (down, up, restore). Never a plain `tofu destroy`: the storages are `prevent_destroy`. Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -95,10 +95,13 @@ infra/roll.sh               `just roll`: update the k3s nodes one at a time
 infra/cluster/              kustomization: Argo CD (pinned), the local-path-hdd StorageClass; wasifyai-app.yaml (the Argo CD Application)
 infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp; backup.yaml (the nightly restic CronJob)
 infra/cluster.sh            `just cluster`: infra/cluster, the Secrets, infra/cluster/apps, then the Wasify AI Application
-infra/tailscale.sh          `just tailscale`: the nodes on the tailnet; the routers are `subnet_router = true` in infra/proxmox/main.tf
-infra/tailnet.sh            `just tailnet`: Tailscale's API with the OAuth client in tofu.env: check, a fresh auth key, remove old machines
+infra/edge/                 OpenTofu for the edge VM (own state): the one machine on the tailnet, carries the LAN
+infra/edge.sh               `just edge`: make the edge VM and put it on the tailnet (key: TAILSCALE_AUTH_KEY in tofu.env), status, down
+infra/lib.sh                shared by up, down, rebuild: checks, waits, the backup, the look at every address
+infra/up.sh                 `just up`: the cluster from nothing or a check: VMs, kubeconfig, `just roll`, `just cluster`
+infra/down.sh               `just down`: a backup, then the VMs, their cloud-init files and the k3s token go
 infra/backup-target.sh      `just backup-target`: the SFTP-only user and folder on pve03 that the backups go to
-infra/rebuild.sh            `just rebuild`: back up, destroy and remake the six VMs, `just roll`, `just cluster`, restore
+infra/rebuild.sh            `just rebuild`: `just down`, `just up`, then the backup down took goes back
 infra/restore.sh            `just restore`: check a backup restores (default) or put it back (--apply)
 infra/secrets.sh            `just secrets`: the cluster's Secrets from ~/.config/wasify-os/cluster.env (0600, never in the repo)
 docs/plan.md                the plan
@@ -118,9 +121,10 @@ just disk server            # qcow2 into output/ (needs a rootful Podman machine
 just roll --check           # which k3s nodes have a newer image
 just roll [node ...]        # update them one at a time: drain, bootc upgrade, reboot, uncordon
 just cluster                # all of it: Argo CD, the StorageClass, the Secrets, monitoring and Wasify AI (after a rebuild)
-just tailscale [node ...]   # put running nodes on the tailnet (key in ~/.config/wasify-os/tofu.env); cp-1, cp-2 carry the LAN
-just tailnet check          # the Tailscale OAuth client works (lists the tag:wasify-os machines); also: remove [--offline] NAME...
-just rebuild [--dry-run] [--yes] [--snapshot ID]  # the six VMs from nothing, data kept (asks unless --yes; on the home network)
+just up                     # the cluster from nothing (empty app) or a check that it is all there; safe to rerun
+just down [--dry-run] [--yes] [--no-backup]       # a backup, then the six VMs go (asks unless --yes)
+just rebuild [--dry-run] [--yes] [--snapshot ID]  # down, up, then the data back (asks unless --yes)
+just edge [status | down]   # remote access: the edge VM on the tailnet; never touched by up, down or rebuild
 just backup-target          # once: the backups' SFTP-only user and folder on pve03, and the job's key here
 just restore [--apply|--list] [SNAPSHOT]  # check the latest backup restores (changes nothing); --apply puts it back
 just secrets                # only the Secrets, from ~/.config/wasify-os/cluster.env; restarts what reads a changed one

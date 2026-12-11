@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tailscale, for reaching the nodes and the app from outside the home (docs/plan.md D14).
-# Joining the tailnet needs an auth key: cloud-init runs `tailscale up --auth-key=...` in phase 2.
+# Tailscale, for reaching the lab from outside the home (docs/plan.md D14, D16). Only the edge VM
+# joins the tailnet (infra/edge.sh, with an auth key over SSH); the k3s nodes stay off it.
 set -euo pipefail
 
 cat > /etc/yum.repos.d/tailscale.repo <<'REPO'
