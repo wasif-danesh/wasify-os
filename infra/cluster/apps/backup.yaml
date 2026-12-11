@@ -115,3 +115,32 @@ spec:
             - name: ssh
               secret: { secretName: restic-ssh, defaultMode: 0400 }
           securityContext: { seccompProfile: { type: RuntimeDefault } } # no fsGroup: it would make the key group-readable, and ssh refuses that
+---
+# Alerts when backups stop: no successful backup for 26 hours (the nightly run plus two hours), or
+# none at all for 26 hours on a fresh cluster. Prometheus picks rules labelled release=monitoring.
+# A failed run is caught by the same rule: the job also runs `restic check`, so a bad repository fails it.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backup
+  namespace: backup
+  labels: { release: monitoring }
+spec:
+  groups:
+    - name: backup
+      rules:
+        - alert: BackupMissing
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="backup", cronjob="backup"} > 26 * 3600
+          labels: { severity: critical }
+          annotations:
+            summary: No successful Wasify OS backup for over 26 hours
+            description: >-
+              The last backup that worked was {{ $value | humanizeDuration }} ago. See the job's logs:
+              kubectl -n backup get jobs; kubectl -n backup logs job/NAME --all-containers
+        - alert: BackupMissing
+          expr: absent(kube_cronjob_status_last_successful_time{namespace="backup", cronjob="backup"})
+          for: 26h
+          labels: { severity: critical }
+          annotations:
+            summary: No Wasify OS backup has worked on this cluster yet (26 hours)
+            description: Run one now with kubectl -n backup create job --from=cronjob/backup backup-now, and read its logs.

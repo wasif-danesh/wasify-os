@@ -13,7 +13,8 @@ Grafana, Headlamp, SSH and Proxmox answer on their LAN addresses. It has its own
 
 ```bash
 just edge          # make it if needed, then put it on the tailnet; safe to rerun
-just edge status   # up, and on the tailnet?
+just edge status   # up, on the tailnet, and is a newer image out?
+just edge update   # the newest image: bootc upgrade, reboot, back on the tailnet (remote access drops ~2 min)
 just edge down     # log it out and destroy it (asks)
 ```
 
@@ -22,6 +23,6 @@ The key, needed only the first time it joins: `TAILSCALE_AUTH_KEY` in `~/.config
 the VM over SSH's stdin, never a command line, the state or a cloud-init file. Once joined, the key can be
 revoked: a tagged machine's login does not expire.
 
-Updates: `ssh wasify@192.168.1.19 sudo bootc upgrade`, then reboot. After `just edge down`, Tailscale still lists
+Updates are `just edge update`, never part of `just roll` (the cluster's). After `just edge down`, Tailscale still lists
 the machine (offline): remove it in the admin console before making it again, or the new one is
 `wasify-edge-1`. One edge, so remote access is down while pve02 is; a second can be added later.

@@ -27,7 +27,7 @@ yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster i
 Phase 3 done (2026-12-10): Wasify AI web answers a chat on the LAN and through Tailscale; `just cluster` puts everything back
 on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
 Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
-Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Remote access (2026-12-11, D16): the nodes are not on the tailnet; one VM, `wasify-edge` (119, 192.168.1.19, pve02, `infra/edge/`, own state), is the only machine on it and carries the LAN (`just edge`); the cluster's commands never touch it. Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one). The cluster's lifecycle is three commands with nothing by hand and no Tailscale: `just up` (from nothing, or check; safe to rerun), `just down` (backup, then the VMs, cloud-init files and k3s token go), `just rebuild` (down, up, restore). Never a plain `tofu destroy`: the storages are `prevent_destroy`. Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Remote access (2026-12-11, D16): the nodes are not on the tailnet; one VM, `wasify-edge` (119, 192.168.1.19, pve02, `infra/edge/`, own state), is the only machine on it and carries the LAN (`just edge`); the cluster's commands never touch it. Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one; a media file was restored for real 2026-12-11). Alert `BackupMissing` (no good backup for 26 h) shows in Grafana; routed nowhere (owner 2026-12-11). The cluster's lifecycle is three commands with nothing by hand and no Tailscale: `just up` (from nothing, or check; safe to rerun), `just down` (backup, then the VMs, cloud-init files and k3s token go), `just rebuild` (down, up, restore). Never a plain `tofu destroy`: the storages are `prevent_destroy`. Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -124,7 +124,7 @@ just cluster                # all of it: Argo CD, the StorageClass, the Secrets,
 just up                     # the cluster from nothing (empty app) or a check that it is all there; safe to rerun
 just down [--dry-run] [--yes] [--no-backup]       # a backup, then the six VMs go (asks unless --yes)
 just rebuild [--dry-run] [--yes] [--snapshot ID]  # down, up, then the data back (asks unless --yes)
-just edge [status | down]   # remote access: the edge VM on the tailnet; never touched by up, down or rebuild
+just edge [status | update | down]  # remote access: the edge VM on the tailnet; update = its newest image (not in just roll)
 just backup-target          # once: the backups' SFTP-only user and folder on pve03, and the job's key here
 just restore [--apply|--list] [SNAPSHOT]  # check the latest backup restores (changes nothing); --apply puts it back
 just secrets                # only the Secrets, from ~/.config/wasify-os/cluster.env; restarts what reads a changed one

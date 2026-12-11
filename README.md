@@ -150,7 +150,7 @@ just roll [--check]         # update the nodes to the newest image, one at a tim
 just cluster                # Argo CD, the Secrets, monitoring, Headlamp, backups and Wasify AI
 just restore [--list]       # check the latest backup restores (changes nothing)
 just restore --apply ID     # put a backup back (replaces the live data)
-just edge [status | down]   # remote access: the edge VM on the tailnet (an extra; the commands above never touch it)
+just edge [status | update | down]  # remote access: the edge VM on the tailnet (an extra; the commands above never touch it)
 ```
 
 A full rebuild takes about an hour:

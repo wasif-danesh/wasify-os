@@ -3,7 +3,9 @@
 # on the tailnet, and it carries the home LAN to it. The cluster's commands never touch it.
 #
 #   infra/edge.sh         make the VM if needed (infra/edge), then put it on the tailnet; safe to rerun
-#   infra/edge.sh status  is it up, and is it on the tailnet
+#   infra/edge.sh status  is it up, on the tailnet, and is a newer image out
+#   infra/edge.sh update  the newest image: bootc upgrade, reboot, back on the tailnet (remote access
+#                         drops for a minute; `just roll` is for the cluster and never touches the edge)
 #   infra/edge.sh down    log it out of the tailnet and destroy the VM (asks; --yes skips that)
 #
 # The key, needed only the first time the VM joins: TAILSCALE_AUTH_KEY in
@@ -64,9 +66,42 @@ case "$cmd" in
   status)
     if on_vm true 2>/dev/null; then
       echo "$name ($ip): up, tailnet: $(ts_state)"
+      if on_vm sudo bootc upgrade --check 2>&1 | grep -q 'Digest:'; then
+        echo "a newer image is out: just edge update"
+      else
+        echo "on the newest image"
+      fi
     else
       echo "$name ($ip): not answering"
     fi
+    ;;
+  update)
+    on_vm true 2>/dev/null || die "$name ($ip) does not answer"
+    check=$(on_vm sudo bootc upgrade --check 2>&1) || die "bootc upgrade --check failed: $check"
+    if ! grep -q 'Digest:' <<<"$check"; then
+      echo "$name: already on the newest image"
+      exit 0
+    fi
+    before=$(on_vm sudo bootc status --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["booted"]["image"]["imageDigest"])')
+    echo "-- bootc upgrade (download and stage)"
+    on_vm sudo bootc upgrade --quiet || die "bootc upgrade failed; still on the old image"
+    echo "-- reboot (remote access drops until it is back)"
+    on_vm "sudo systemd-run --on-active=2 systemctl reboot" >/dev/null 2>&1 || true
+    sleep 30
+    start=$SECONDS
+    until on_vm true 2>/dev/null; do
+      [ $((SECONDS - start)) -lt 600 ] || die "not back after 10 minutes; check its console in Proxmox (VM 119)"
+      sleep 5
+    done
+    after=$(on_vm sudo bootc status --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["booted"]["image"]["imageDigest"])')
+    [ "$after" != "$before" ] || die "still booted on $before. To go back: ssh $SSH_USER@$ip 'sudo bootc rollback && sudo systemctl reboot'"
+    start=$SECONDS
+    until [ "$(ts_state)" = Running ]; do
+      [ $((SECONDS - start)) -lt 120 ] || die "back on the new image, but not on the tailnet"
+      sleep 5
+    done
+    on_vm 'test "$(sysctl -n net.ipv4.ip_forward)" = 1' || die "IP forwarding is off after the update"
+    echo "$name: now on $after, on the tailnet, carries $lan_cidr"
     ;;
   down)
     if [ "${2:-}" != --yes ]; then
@@ -82,5 +117,5 @@ case "$cmd" in
     echo "$name destroyed. Tailscale keeps listing it (offline): remove it in the admin console before"
     echo "making it again, or the new one is named $name-1."
     ;;
-  *) die "usage: infra/edge.sh [up | status | down [--yes]]" ;;
+  *) die "usage: infra/edge.sh [up | status | update | down [--yes]]" ;;
 esac
