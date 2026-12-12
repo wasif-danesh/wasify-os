@@ -7,6 +7,7 @@
 #   pve-exporter.yaml   prometheus-pve-exporter: the Proxmox hosts, VMs and storage in Prometheus
 #   headlamp.yaml       Headlamp, a read-only web view of the cluster (headlamp.192.168.1.20.nip.io)
 #   backup.yaml         the nightly backup of Wasify AI's database and media to pve03 (restic over SFTP)
+#   seccomp-profiles.yaml  puts the seccomp profiles of seccomp/ on every node (Wasify AI's engine worker)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -14,3 +15,10 @@ resources:
   - pve-exporter.yaml
   - headlamp.yaml
   - backup.yaml
+  - seccomp-profiles.yaml
+# the profiles the DaemonSet copies; its name changes with their content, so the pods copy again
+configMapGenerator:
+  - name: seccomp-profiles
+    namespace: seccomp-profiles
+    files:
+      - seccomp/wasifyai-engine-worker.json

@@ -143,6 +143,12 @@ The OS repo provides the nodes; deploying the app is `wasify-ai`'s job. What tha
   Debian/Ubuntu k3s host; it needs the host name for the LAN and Tailscale, and a storage choice
   (Q3).
 - **Argo CD:** installed once on the cluster; then `deploy/argocd/application-staging.yaml`.
+- **Seccomp profiles** (2026-12-11, owner: a DaemonSet, not the image): Wasify AI's CPU engine worker (its ADR-0113)
+  runs with a `Localhost` seccomp profile. `infra/cluster/apps/seccomp-profiles.yaml` copies `apps/seccomp/*.json`
+  onto every node at `/var/lib/kubelet/seccomp/profiles/`, so the image stays app-free (D8) and `just cluster` puts it
+  back after a rebuild. The JSON is a copy of wasify-ai's `deploy/seccomp/wasifyai-engine-worker.json`; copy it again
+  when that one changes. Tried on kind 2026-12-11 (the file lands unchanged; a pod with the profile makes user
+  namespaces); the SELinux type `spc_t` it needs on the nodes is not yet seen on the cluster.
 - **Secrets:** `scripts/k8s-secrets.sh` creates `wasifyai-secrets` (provider keys); never in Git.
 - **The desktop app as `.rpm` and `.deb`:** its CI builds only a `.deb` on Linux today; the
   desktop image needs the `.rpm` (owner 2026-12-07: both are part of Wasify AI).

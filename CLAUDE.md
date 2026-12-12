@@ -93,7 +93,7 @@ infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs wi
 Justfile                    local commands
 infra/roll.sh               `just roll`: update the k3s nodes one at a time
 infra/cluster/              kustomization: Argo CD (pinned), the local-path-hdd StorageClass; wasifyai-app.yaml (the Argo CD Application)
-infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp; backup.yaml (the nightly restic CronJob)
+infra/cluster/apps/         Argo CD apps for monitoring (wasify-ai's charts and base values + home-lab values inline), pve-exporter, Headlamp; backup.yaml (the nightly restic CronJob); seccomp-profiles.yaml (a DaemonSet that copies seccomp/*.json to every node's /var/lib/kubelet/seccomp/profiles/; app profiles live in the cluster, not the image, D8)
 infra/cluster.sh            `just cluster`: infra/cluster, the Secrets, infra/cluster/apps, then the Wasify AI Application
 infra/edge/                 OpenTofu for the edge VM (own state): the one machine on the tailnet, carries the LAN
 infra/edge.sh               `just edge`: make the edge VM and put it on the tailnet (key: TAILSCALE_AUTH_KEY in tofu.env), status, down

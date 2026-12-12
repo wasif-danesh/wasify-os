@@ -1,0 +1,80 @@
+# Seccomp profiles on every node, for the pods that name one as `Localhost` (the kubelet reads them from
+# /var/lib/kubelet/seccomp/). The node image holds no app (D8), so the profiles are put there by the cluster:
+# this DaemonSet copies the ConfigMap `seccomp-profiles` (made by kustomization.yaml from apps/seccomp/) into
+# /var/lib/kubelet/seccomp/profiles/ on each node, then sleeps. A new profile changes the ConfigMap's name, so
+# the pods are replaced and copy again; `just rebuild` gets them back through `just cluster`.
+#
+#   wasifyai-engine-worker.json   Wasify AI's CPU engine worker (wasify-ai ADR-0113): the standard filter plus
+#                                 the namespace calls Chrome's own sandbox needs. Its source is the wasify-ai
+#                                 repo's deploy/seccomp/ (made by make-profile.py there); copy it here unchanged.
+#
+# The copy is the only privileged step: root in the pod (the folder is root's) and SELinux type spc_t (a
+# container may not write the kubelet's folder otherwise), no capabilities, no privilege escalation, a
+# read-only root, and only the profiles folder of the host mounted. It writes only its own files, never
+# removes one, and writes each through a temporary name so the kubelet never reads half a file.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: seccomp-profiles
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: seccomp-profiles
+  namespace: seccomp-profiles
+spec:
+  selector:
+    matchLabels: { app: seccomp-profiles }
+  template:
+    metadata:
+      labels: { app: seccomp-profiles }
+    spec:
+      automountServiceAccountToken: false
+      # every node, control-plane ones too: the worker may land on any of them
+      tolerations: [{ operator: Exists }]
+      priorityClassName: system-node-critical
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: copy
+          image: docker.io/library/busybox:1.37.0
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              for f in /profiles/*.json; do
+                name=$(basename "$f")
+                cp "$f" "/host/.$name.tmp"
+                mv "/host/.$name.tmp" "/host/$name"
+                echo "put $name ($(wc -c <"/host/$name") bytes)"
+              done
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+            seLinuxOptions: { type: spc_t }
+          volumeMounts:
+            - { name: profiles, mountPath: /profiles, readOnly: true }
+            - { name: host, mountPath: /host }
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { memory: 32Mi }
+      containers:
+        - name: sleep  # holds the pod, so the DaemonSet is Ready once the files are in
+          image: registry.k8s.io/pause:3.10
+          securityContext:
+            runAsUser: 65535
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 1m, memory: 4Mi }
+            limits: { memory: 16Mi }
+      volumes:
+        - name: profiles
+          configMap: { name: seccomp-profiles }
+        - name: host
+          hostPath: { path: /var/lib/kubelet/seccomp/profiles, type: DirectoryOrCreate }
