@@ -1,0 +1,7 @@
+# image-builder settings for the desktop's disks (qcow2 for UTM, VMDK for VirtualBox).
+# No user or password here: on first boot KDE's setup (plasma-setup) asks for the person's name and password.
+
+# The plan's 50 GB disk: the root filesystem holds /var, where Flatpaks and the app's engine live.
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "48 GiB"

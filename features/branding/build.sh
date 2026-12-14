@@ -9,7 +9,7 @@ case "$WASIFY_IMAGE" in
   desktop) variant="Desktop"; variant_id="wasify-os";        image_id="wasify-os" ;;
   *) echo "branding: unknown image $WASIFY_IMAGE" >&2; exit 1 ;;
 esac
-. "$f"  # VERSION_ID of the Fedora base
+VERSION_ID="$(. "$f"; echo "$VERSION_ID")"  # of the Fedora base (in a subshell: os-release may set IMAGE_VERSION too)
 repo="https://github.com/wasif-danesh/wasify-os"
 
 set_key() {  # set_key KEY VALUE: replace the line, or add it
@@ -43,3 +43,8 @@ cat > /usr/lib/motd.d/10-wasify <<EOF
   Features: cat /usr/lib/wasify/features    Updates: bootc status
 
 EOF
+
+# The desktop's look: Aurora's names and logos replaced where a person sees them (rule 9).
+if [ "$WASIFY_IMAGE" = desktop ]; then
+  bash "$WASIFY_CTX/features/branding/desktop.sh"
+fi

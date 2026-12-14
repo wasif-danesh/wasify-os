@@ -1,0 +1,10 @@
+# Wasify OS desktop apps, installed from Flathub on first boot (and kept) by flatpak-preinstall.service.
+# One section per app; delete a section to stop preinstalling it (docs/plan.md D11, Q6).
+[Flatpak Preinstall org.mozilla.firefox]
+Branch=stable
+
+[Flatpak Preinstall org.libreoffice.LibreOffice]
+Branch=stable
+
+[Flatpak Preinstall org.videolan.VLC]
+Branch=stable

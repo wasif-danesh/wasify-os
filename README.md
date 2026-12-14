@@ -102,8 +102,9 @@ just check server           # show its os-release, features and k3s version
 just disk server            # the qcow2 for the Proxmox template (rootful Podman)
 ```
 
-Planned: `just build desktop` and `just disk desktop` (a qcow2 for UTM and a VMDK for
-VirtualBox).
+The desktop builds the same way: `just build desktop` and `just check desktop` (x86_64 only, as Aurora
+is). Its disks, a qcow2 for UTM and a VMDK for VirtualBox, come from the `disk` workflow (image `desktop`)
+as workflow artifacts. On first boot KDE's setup asks for your name and password.
 
 CI builds both images on every push to `main` and pushes them with the tags `:latest`,
 `:<git sha>` and `:<YYYYMMDD>`. A daily run rebuilds them on the latest upstream bases.

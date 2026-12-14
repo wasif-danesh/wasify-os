@@ -27,7 +27,7 @@ yet booted: the first boot is phase 2 on Proxmox. Phase 2: the Proxmox cluster i
 Phase 3 done (2026-12-10): Wasify AI web answers a chat on the LAN and through Tailscale; `just cluster` puts everything back
 on a rebuilt cluster with nothing typed (keys come from `~/.config/wasify-os/cluster.env`). Monitoring (2026-12-09):
 Grafana on http://grafana.192.168.1.20.nip.io with Prometheus, Loki and Tempo. Proxmox hosts too (pve-exporter).
-Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Remote access (2026-12-11, D16): the nodes are not on the tailnet; one VM, `wasify-edge` (119, 192.168.1.19, pve02, `infra/edge/`, own state), is the only machine on it and carries the LAN (`just edge`); the cluster's commands never touch it. Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one; a media file was restored for real 2026-12-11). Alert `BackupMissing` (no good backup for 26 h) shows in Grafana; routed nowhere (owner 2026-12-11). The cluster's lifecycle is three commands with nothing by hand and no Tailscale: `just up` (from nothing, or check; safe to rerun), `just down` (backup, then the VMs, cloud-init files and k3s token go), `just rebuild` (down, up, restore). Never a plain `tofu destroy`: the storages are `prevent_destroy`. Next: phase 4, the desktop VM. The plan, phases and open questions are in `docs/plan.md`.
+Headlamp (2026-12-10), a read-only web view of the cluster, on http://headlamp.192.168.1.20.nip.io. Remote access (2026-12-11, D16): the nodes are not on the tailnet; one VM, `wasify-edge` (119, 192.168.1.19, pve02, `infra/edge/`, own state), is the only machine on it and carries the LAN (`just edge`); the cluster's commands never touch it. Backups (2026-12-10): every night at 03:30 UTC the database and media go to pve03, encrypted by restic (`just restore` checks one; a media file was restored for real 2026-12-11). Alert `BackupMissing` (no good backup for 26 h) shows in Grafana; routed nowhere (owner 2026-12-11). The cluster's lifecycle is three commands with nothing by hand and no Tailscale: `just up` (from nothing, or check; safe to rerun), `just down` (backup, then the VMs, cloud-init files and k3s token go), `just rebuild` (down, up, restore). Never a plain `tofu destroy`: the storages are `prevent_destroy`. Phase 4 started 2026-12-12: the desktop image (`Containerfile.desktop`) with the app's `.rpm` from wasify-ai release `desktop-linux-20261213-1` (pinned in `features/wasify-ai-desktop/release.conf`). The plan, phases and open questions are in `docs/plan.md`.
 Update this file whenever commands, layout or conventions change.
 
 ## Read before you work
@@ -87,7 +87,7 @@ build/apply-features.sh     copies each listed feature's files/ and runs its bui
 images/                     server.features, desktop.features (one feature name per line)
 features/<name>/            README.md, build.sh (optional), files/ (optional)
 branding/                   logo SVGs, wallpapers, login and boot backgrounds; README says where each came from
-disk/                       image-builder configs: server.toml (Proxmox qcow2), desktop.toml (qcow2, VMDK)
+disk/                       image-builder configs: server.toml (Proxmox qcow2), desktop.toml (qcow2, VMDK; no user: plasma-setup asks on first boot)
 infra/proxmox/              OpenTofu: storages, the qcow2 download, the 6 VMs with cloud-init (README.md there)
 .github/workflows/          build, lint, push to GHCR; disk images on demand; sign (phase 5)
 Justfile                    local commands
@@ -134,7 +134,7 @@ CI: `.github/workflows/build.yml` (build, lint, push on main; build only on pull
 daily), `.github/workflows/disk.yml` (by hand: the server qcow2 as a GitHub release
 `server-disk-YYYYMMDD-N` and an artifact).
 
-Planned: `just build desktop`, `just disk desktop` (qcow2 and VMDK).
+`just build desktop` and `just check desktop` work like the server's (amd64 only: Aurora has no arm64 image; on the Apple Silicon Mac add `--arch amd64`, emulated and slow). Desktop disks: `disk.yml` with image `desktop` (qcow2 and VMDK as artifacts).
 
 OpenTofu: `source ~/.config/wasify-os/tofu.env && cd infra/proxmox && tofu plan && tofu apply`
 (needs root SSH keys on the nodes and the cluster CA trusted; see `infra/proxmox/README.md`).

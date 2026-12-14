@@ -1,21 +1,29 @@
-# Make the server's qcow2 (the disk each Proxmox VM starts from) from the image on GHCR. Run by
-# hand: Actions > disk > Run workflow. The qcow2 goes to a public GitHub release, where Proxmox
-# downloads it (infra/proxmox, var image_release), and is kept as a workflow artifact for 7 days.
+# Make disks from an image on GHCR. Run by hand: Actions > disk > Run workflow.
+# server: the qcow2 each Proxmox VM starts from; it goes to a public GitHub release, where Proxmox
+#   downloads it (infra/proxmox, var image_release), and is kept as a workflow artifact for 7 days.
+# desktop: a qcow2 for UTM and a VMDK for VirtualBox, as workflow artifacts for 7 days (too big for
+#   a release: GitHub caps a release file at 2 GB). Download: gh run download <run id>.
 name: disk
 
 on:
   workflow_dispatch:
     inputs:
+      image:
+        description: "Which image"
+        type: choice
+        options: [server, desktop]
+        default: server
       tag:
         description: "Image tag to make the disk from"
         default: latest
       release:
-        description: "Publish the qcow2 as a GitHub release"
+        description: "Publish the qcow2 as a GitHub release (server only)"
         type: boolean
         default: true
 
 jobs:
   server-qcow2:
+    if: inputs.image == 'server'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -67,3 +75,62 @@ jobs:
             --title "Server disk $tag" \
             --notes "qcow2 of \`$IMAGE\` (\`$DIGEST\`), made by image-builder. For infra/proxmox: \`image_release = \"$tag\"\`."
           echo "Release: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  desktop-disks:
+    if: inputs.image == 'desktop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      packages: read
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/wasify-os:${{ inputs.tag }}
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af >/dev/null
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Pull the image
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo podman pull "$IMAGE"
+          echo "DIGEST=$(sudo podman image inspect --format '{{.Digest}}' "$IMAGE")" >> "$GITHUB_ENV"
+
+      - name: Make the qcow2 and the VMDK
+        run: |
+          mkdir -p output
+          sudo podman run --rm --privileged --pull=newer \
+            --security-opt label=type:unconfined_t \
+            -v ./output:/output \
+            -v ./disk/desktop.toml:/config.toml:ro \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type qcow2 --type vmdk --rootfs xfs "$IMAGE"
+          sudo chown -R "$(id -u)" output
+          mkdir -p disks
+          mv output/qcow2/disk.qcow2 disks/wasify-os.qcow2
+          mv output/vmdk/disk.vmdk disks/wasify-os.vmdk
+          (cd disks && sha256sum wasify-os.qcow2 wasify-os.vmdk > SHA256SUMS && cat SHA256SUMS)
+          ls -lh disks
+          echo "Desktop disks of \`$IMAGE\` (\`$DIGEST\`)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasify-os-desktop-qcow2-${{ inputs.tag }}
+          path: |
+            disks/wasify-os.qcow2
+            disks/SHA256SUMS
+          retention-days: 7
+          compression-level: 6
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasify-os-desktop-vmdk-${{ inputs.tag }}
+          path: |
+            disks/wasify-os.vmdk
+            disks/SHA256SUMS
+          retention-days: 7
+          compression-level: 6

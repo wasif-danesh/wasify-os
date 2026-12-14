@@ -1,0 +1,5 @@
+# Features of the desktop image, applied in this order. One per line; delete a line to remove one.
+branding
+vm-guest
+flatpaks
+wasify-ai-desktop

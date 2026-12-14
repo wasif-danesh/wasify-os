@@ -1,0 +1,21 @@
+# Wasify OS desktop: Aurora (KDE Plasma) with Wasify branding and the Wasify AI desktop app (docs/plan.md "Desktop image").
+# Build: just build desktop   (or: podman build -f Containerfile.desktop -t localhost/wasify-os:dev .)
+
+# Aurora's stable stream, the non-NVIDIA, non-DX image (docs/plan.md D4). Digest pins come later (docs/plan.md "Later").
+ARG BASE_IMAGE=ghcr.io/ublue-os/aurora:stable
+FROM ${BASE_IMAGE}
+
+ARG TARGETARCH
+ARG IMAGE_VERSION=dev
+
+# The repo is mounted, not copied, so none of it stays in a layer of the image.
+RUN --mount=type=bind,source=.,target=/ctx,ro \
+    TARGETARCH="${TARGETARCH}" IMAGE_VERSION="${IMAGE_VERSION}" /ctx/build/apply-features.sh desktop
+
+LABEL org.opencontainers.image.title="Wasify OS" \
+      org.opencontainers.image.description="Wasify OS desktop: KDE Plasma on Fedora bootc, with the Wasify AI desktop app" \
+      org.opencontainers.image.source="https://github.com/wasif-danesh/wasify-os" \
+      org.opencontainers.image.licenses="MIT" \
+      containers.bootc="1"
+
+RUN bootc container lint
