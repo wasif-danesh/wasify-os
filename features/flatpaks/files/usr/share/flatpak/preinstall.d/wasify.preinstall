@@ -3,7 +3,7 @@
 [Flatpak Preinstall org.mozilla.firefox]
 Branch=stable
 
-[Flatpak Preinstall org.libreoffice.LibreOffice]
+[Flatpak Preinstall org.onlyoffice.desktopeditors]
 Branch=stable
 
 [Flatpak Preinstall org.videolan.VLC]

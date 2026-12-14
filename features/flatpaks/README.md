@@ -7,7 +7,7 @@ installs what is listed on the first boot with a network, and again after an upd
 | App | Flatpak |
 |---|---|
 | Firefox | `org.mozilla.firefox` (the launcher's browser favourite; Aurora only offers it through `ujust`) |
-| LibreOffice | `org.libreoffice.LibreOffice` |
+| ONLYOFFICE | `org.onlyoffice.desktopeditors` (replaced LibreOffice, owner 2026-12-14) |
 | VLC | `org.videolan.VLC` |
 
 Aurora's own list (`bazaar.preinstall`: the Bazaar app store, and `hwe.preinstall`: hardware runtimes) stays.
